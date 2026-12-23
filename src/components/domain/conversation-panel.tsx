@@ -1,6 +1,10 @@
 "use client";
 
-import { ArrowLeft01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
+import {
+  ArrowLeft01Icon,
+  Cancel01Icon,
+  Message01Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import {
@@ -10,6 +14,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   type KeyboardEvent,
 } from "react";
 import { ChatComposer } from "@/components/domain/chat-composer";
@@ -25,9 +30,15 @@ import {
   useAssumeConversationMutation,
   useConversationMessagesQuery,
   useReleaseConversationMutation,
-  useSendMessageMutation,
+  type SendMessageVariables,
 } from "@/hooks/use-inbox-queries";
 import { formatDayDivider } from "@/lib/date-format";
+import {
+  getFailedMessagesServerSnapshot,
+  getFailedMessagesSnapshot,
+  removeFailedMessage,
+  subscribeFailedMessages,
+} from "@/lib/failed-messages";
 import { getErrorMessage, isHttpError } from "@/lib/http-error";
 
 interface ConversationPanelProps {
@@ -47,6 +58,16 @@ interface ConversationPanelProps {
     operator: Operator;
     clientMessageId: string;
   }) => void;
+  onRetryOfflineMessage: (clientMessageId: string) => void;
+  onSendMessage: (
+    variables: SendMessageVariables,
+    callbacks?: {
+      onSuccess?: () => void;
+      onError?: (error: Error) => void;
+    },
+  ) => void;
+  isSendingMessage: boolean;
+  otherTeamUnreadCount?: number;
   onAnnounce: (text: string) => void;
 }
 
@@ -88,6 +109,10 @@ export function ConversationPanel({
   onClearUnseenIncoming,
   queuedMessages,
   onEnqueueOfflineMessage,
+  onRetryOfflineMessage,
+  onSendMessage,
+  isSendingMessage,
+  otherTeamUnreadCount = 0,
   onAnnounce,
 }: ConversationPanelProps) {
   const { operator } = useOperator();
@@ -99,7 +124,11 @@ export function ConversationPanel({
   const messagesQuery = useConversationMessagesQuery(conversationId);
   const assumeMutation = useAssumeConversationMutation();
   const releaseMutation = useReleaseConversationMutation();
-  const sendMutation = useSendMessageMutation();
+  const allFailedMessages = useSyncExternalStore(
+    subscribeFailedMessages,
+    getFailedMessagesSnapshot,
+    getFailedMessagesServerSnapshot,
+  );
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const backButtonRef = useRef<HTMLButtonElement>(null);
@@ -135,7 +164,21 @@ export function ConversationPanel({
         ? [...pages].reverse().flatMap((page) => page.data.messages)
         : ([] as Message[]);
 
-    if (queuedMessages.length === 0) {
+    const failedForConversation: Message[] = allFailedMessages
+      .filter((item) => item.conversationId === conversationId)
+      .map((item) => ({
+        id: `failed-${item.clientMessageId}`,
+        conversationId: item.conversationId,
+        clientMessageId: item.clientMessageId,
+        senderType: "team" as const,
+        senderName: item.operator.name,
+        content: item.content,
+        status: "failed" as const,
+        createdAt: item.createdAt,
+      }));
+
+    const mergedExtras = [...queuedMessages, ...failedForConversation];
+    if (mergedExtras.length === 0) {
       return serverMessages;
     }
 
@@ -144,13 +187,25 @@ export function ConversationPanel({
         .map((m) => m.clientMessageId)
         .filter((id): id is string => Boolean(id)),
     );
-    const missingQueued = queuedMessages.filter(
-      (q) => !q.clientMessageId || !existingClientIds.has(q.clientMessageId),
-    );
-    return missingQueued.length > 0
-      ? [...serverMessages, ...missingQueued]
+    const seenExtraClientIds = new Set<string>();
+    const missingExtras = mergedExtras.filter((extra) => {
+      if (!extra.clientMessageId) {
+        return true;
+      }
+      if (
+        existingClientIds.has(extra.clientMessageId) ||
+        seenExtraClientIds.has(extra.clientMessageId)
+      ) {
+        return false;
+      }
+      seenExtraClientIds.add(extra.clientMessageId);
+      return true;
+    });
+
+    return missingExtras.length > 0
+      ? [...serverMessages, ...missingExtras]
       : serverMessages;
-  }, [pages, queuedMessages]);
+  }, [allFailedMessages, conversationId, pages, queuedMessages]);
 
   const triggerLoadOlderMessages = useCallback(() => {
     const el = scrollContainerRef.current;
@@ -350,7 +405,6 @@ export function ConversationPanel({
   }
 
   function handleSend(content: string) {
-    const previousDraft = draft;
     onDraftChange("");
     const clientMessageId = createClientMessageId();
     shouldForceScrollBottomRef.current = true;
@@ -366,7 +420,7 @@ export function ConversationPanel({
       return;
     }
 
-    sendMutation.mutate(
+    onSendMessage(
       {
         conversationId,
         content,
@@ -378,24 +432,9 @@ export function ConversationPanel({
           onAnnounce("Mensagem enviada.");
         },
         onError: (error) => {
-          const message = getErrorMessage(error);
           if (isHttpError(error) && error.status === 409) {
-            onDraftChange(previousDraft);
-            setConflictBanner(message);
-            toast({
-              title: "Envio bloqueado",
-              description: message,
-              variant: "error",
-            });
-            onAnnounce(message);
-            return;
+            setConflictBanner(getErrorMessage(error));
           }
-          toast({
-            title: "Falha ao enviar mensagem",
-            description: "Você pode tentar novamente direto no balão.",
-            variant: "error",
-          });
-          onAnnounce("Falha ao enviar mensagem. Tente novamente no balão.");
         },
       },
     );
@@ -405,7 +444,16 @@ export function ConversationPanel({
     if (!message.clientMessageId) {
       return;
     }
+    const isOfflineQueueItem = queuedMessages.some(
+      (q) => q.clientMessageId === message.clientMessageId,
+    );
+    if (isOfflineQueueItem) {
+      onRetryOfflineMessage(message.clientMessageId);
+      onAnnounce("Reenviando mensagem da fila...");
+      return;
+    }
     if (!isOnline) {
+      removeFailedMessage(message.clientMessageId);
       onEnqueueOfflineMessage({
         conversationId,
         content: message.content,
@@ -416,7 +464,7 @@ export function ConversationPanel({
       return;
     }
 
-    sendMutation.mutate(
+    onSendMessage(
       {
         conversationId,
         content: message.content,
@@ -429,16 +477,9 @@ export function ConversationPanel({
           onAnnounce("Mensagem reenviada com sucesso.");
         },
         onError: (error) => {
-          const errorMessage = getErrorMessage(error);
           if (isHttpError(error) && error.status === 409) {
-            setConflictBanner(errorMessage);
+            setConflictBanner(getErrorMessage(error));
           }
-          toast({
-            title: "Falha ao reenviar",
-            description: errorMessage,
-            variant: "error",
-          });
-          onAnnounce(errorMessage);
         },
       },
     );
@@ -467,6 +508,13 @@ export function ConversationPanel({
       : "Com o agente Analu"
     : "";
 
+  const mobileOwnershipStatusText = activeConversation
+    ? activeConversation.ownerType === "team" &&
+      activeConversation.assignedOperator
+      ? `Com ${activeConversation.assignedOperator.name}`
+      : "Com Analu"
+    : "";
+
   return (
     <section
       aria-label="Painel da conversa"
@@ -481,14 +529,37 @@ export function ConversationPanel({
               type="button"
               onClick={onBackToList}
               aria-label="Voltar para a lista de conversas"
-              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-brand-dark transition-colors hover:bg-brand-bg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden"
+              title={
+                otherTeamUnreadCount > 0
+                  ? `${otherTeamUnreadCount} mensagens não lidas em outras conversas da equipe`
+                  : undefined
+              }
+              className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden ${
+                otherTeamUnreadCount > 0
+                  ? "bg-brand-orange-strong text-white hover:opacity-95"
+                  : "text-brand-dark hover:bg-brand-bg-3"
+              }`}
             >
-              <HugeiconsIcon
-                icon={ArrowLeft01Icon}
-                size={20}
-                strokeWidth={1.75}
-                aria-hidden="true"
-              />
+              {otherTeamUnreadCount > 0 ? (
+                <span className="relative inline-flex items-center justify-center">
+                  <HugeiconsIcon
+                    icon={Message01Icon}
+                    size={26}
+                    strokeWidth={1.65}
+                    aria-hidden="true"
+                  />
+                  <span className="absolute inset-0 flex items-center justify-center pb-[1px] font-mono text-[9px] leading-none font-bold tabular-nums">
+                    {otherTeamUnreadCount > 99 ? "99+" : otherTeamUnreadCount}
+                  </span>
+                </span>
+              ) : (
+                <HugeiconsIcon
+                  icon={ArrowLeft01Icon}
+                  size={20}
+                  strokeWidth={1.75}
+                  aria-hidden="true"
+                />
+              )}
             </button>
           ) : null}
 
@@ -502,7 +573,10 @@ export function ConversationPanel({
             </h2>
             {activeConversation ? (
               <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-brand-ink-3">
-                {activeConversation.patientPhone} · {ownershipStatusText}
+                <span className="sm:hidden">{mobileOwnershipStatusText}</span>
+                <span className="hidden sm:inline">
+                  {activeConversation.patientPhone} · {ownershipStatusText}
+                </span>
               </p>
             ) : null}
           </div>
@@ -653,7 +727,7 @@ export function ConversationPanel({
       >
         {messagesQuery.isLoading ? (
           <MessagesSkeleton />
-        ) : messagesQuery.error ? (
+        ) : messagesQuery.error && messages.length === 0 ? (
           <div
             role="alert"
             className="mx-auto my-8 max-w-sm rounded-lg border border-brand-error-line bg-brand-error-tint p-4 text-center"
@@ -673,6 +747,31 @@ export function ConversationPanel({
           </div>
         ) : (
           <div className="flex flex-col gap-3">
+            {messagesQuery.error || messagesQuery.isFetchNextPageError ? (
+              <div
+                role="alert"
+                className="flex items-center justify-between gap-2 rounded-lg border border-brand-error-line bg-brand-error-tint px-3 py-2 text-xs text-brand-error-ink"
+              >
+                <span className="min-w-0 truncate">
+                  {messagesQuery.error
+                    ? getErrorMessage(messagesQuery.error)
+                    : "Falha ao carregar mensagens anteriores."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (messagesQuery.isFetchNextPageError) {
+                      void messagesQuery.fetchNextPage();
+                    } else {
+                      void messagesQuery.refetch();
+                    }
+                  }}
+                  className="shrink-0 font-semibold underline underline-offset-2 hover:opacity-80"
+                >
+                  Tentar novamente
+                </button>
+              </div>
+            ) : null}
             {messagesQuery.hasNextPage ? (
               <div className="flex justify-center pb-1">
                 <button
@@ -705,7 +804,7 @@ export function ConversationPanel({
                 <div
                   key={message.id}
                   data-message-id={message.id}
-                  className="contents"
+                  className="flex flex-col gap-3"
                 >
                   {showDayDivider ? (
                     <div className="my-1 flex justify-center">
@@ -714,7 +813,11 @@ export function ConversationPanel({
                       </span>
                     </div>
                   ) : null}
-                  <MessageBubble message={message} onRetry={handleRetryMessage} />
+                  <MessageBubble
+                    message={message}
+                    onRetry={handleRetryMessage}
+                    canRetry={isOwnedByCurrentOperator}
+                  />
                 </div>
               );
             })}
@@ -755,9 +858,7 @@ export function ConversationPanel({
           draft={draft}
           onDraftChange={onDraftChange}
           onSend={handleSend}
-          onAssume={handleAssume}
-          isAssuming={assumeMutation.isPending}
-          isSending={sendMutation.isPending}
+          isSending={isSendingMessage}
           isOnline={isOnline}
           inputRef={composerInputRef}
         />

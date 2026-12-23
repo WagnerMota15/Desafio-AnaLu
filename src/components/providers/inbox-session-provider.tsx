@@ -25,6 +25,9 @@ interface InboxSessionContextValue {
   setOperatorById: (operatorId: string) => void;
   operators: readonly Operator[];
   isOnline: boolean;
+  isTransportOnline: boolean;
+  sseConnected: boolean;
+  setSseConnected: (connected: boolean) => void;
   browserOnline: boolean;
   manualOffline: boolean;
   toggleSimulatedOffline: () => void;
@@ -90,6 +93,7 @@ export function InboxSessionProvider({ children }: { children: ReactNode }) {
     getOnlineServerSnapshot,
   );
   const [manualOffline, setManualOffline] = useState<boolean>(false);
+  const [sseConnected, setSseConnected] = useState<boolean>(true);
 
   const operator = useMemo(
     () =>
@@ -113,12 +117,17 @@ export function InboxSessionProvider({ children }: { children: ReactNode }) {
     setManualOffline((prev) => !prev);
   }, []);
 
+  const isTransportOnline = browserOnline && !manualOffline;
+
   const value = useMemo<InboxSessionContextValue>(
     () => ({
       operator,
       setOperatorById,
       operators: CLINIC_OPERATORS,
-      isOnline: browserOnline && !manualOffline,
+      isOnline: isTransportOnline && sseConnected,
+      isTransportOnline,
+      sseConnected,
+      setSseConnected,
       browserOnline,
       manualOffline,
       toggleSimulatedOffline,
@@ -127,6 +136,8 @@ export function InboxSessionProvider({ children }: { children: ReactNode }) {
     [
       operator,
       setOperatorById,
+      isTransportOnline,
+      sseConnected,
       browserOnline,
       manualOffline,
       toggleSimulatedOffline,
@@ -158,6 +169,9 @@ export function useOperator() {
 export function useConnectionStatus() {
   const {
     isOnline,
+    isTransportOnline,
+    sseConnected,
+    setSseConnected,
     browserOnline,
     manualOffline,
     toggleSimulatedOffline,
@@ -165,6 +179,9 @@ export function useConnectionStatus() {
   } = useInboxSession();
   return {
     isOnline,
+    isTransportOnline,
+    sseConnected,
+    setSseConnected,
     browserOnline,
     manualOffline,
     toggleSimulatedOffline,

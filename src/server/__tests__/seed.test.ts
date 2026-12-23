@@ -78,6 +78,10 @@ describe("createInitialSeed", () => {
     ).length;
     expect(carlaCount).toBe(50);
     expect(marcosCount).toBe(50);
+
+    for (const conv of unreadConvs) {
+      expect(conv.lastMessageSender).toBe("patient");
+    }
   });
 
   it("é determinístico para a mesma data e válido contra os schemas Zod", () => {

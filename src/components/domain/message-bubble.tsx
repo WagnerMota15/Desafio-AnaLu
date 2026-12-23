@@ -7,9 +7,14 @@ import { formatMessageTime } from "@/lib/date-format";
 interface MessageBubbleProps {
   message: Message;
   onRetry?: (message: Message) => void;
+  canRetry?: boolean;
 }
 
-export function MessageBubble({ message, onRetry }: MessageBubbleProps) {
+export function MessageBubble({
+  message,
+  onRetry,
+  canRetry = true,
+}: MessageBubbleProps) {
   const timeLabel = formatMessageTime(message.createdAt);
 
   if (message.senderType === "patient") {
@@ -78,17 +83,21 @@ export function MessageBubble({ message, onRetry }: MessageBubbleProps) {
             <span>Enviando...</span>
           </p>
         ) : isFailed ? (
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-brand-error-tint px-2.5 py-1.5 text-xs text-brand-error-ink">
+          <div className="mt-2 flex min-w-0 flex-col items-start gap-2 rounded-lg bg-brand-error-tint px-2.5 py-1.5 text-xs text-brand-error-ink sm:flex-row sm:items-center sm:justify-between">
             <span className="font-medium">Falhou ao enviar</span>
-            {onRetry ? (
+            {canRetry && onRetry ? (
               <button
                 type="button"
                 onClick={() => onRetry(message)}
-                className="inline-flex min-h-7 items-center rounded-lg border border-brand-error-line bg-brand-surface px-2.5 py-1 text-xs font-semibold text-brand-error-ink transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+                className="inline-flex min-h-8 shrink-0 items-center rounded-lg border border-brand-error-line bg-brand-surface px-2.5 py-1 text-xs font-semibold text-brand-error-ink transition-colors hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-7"
               >
                 Tentar novamente
               </button>
-            ) : null}
+            ) : (
+              <span className="text-[11px] font-medium text-brand-error-ink/90">
+                Assuma para reenviar
+              </span>
+            )}
           </div>
         ) : (
           <p className="mt-1.5 font-mono text-[11px] font-medium tabular-nums text-brand-line-2">

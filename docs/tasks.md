@@ -84,7 +84,7 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
   - **Validação:** testes unitários de publicação, buffer de `eventSeq` e `getEventsAfter(seq)`.
   - **Commit sugerido:** `feat(sse): add in-memory event bus with sequence buffer and clinic traffic simulator`
 
-- [x] **T2.6 — Expor Route Handlers REST e stream SSE (`src/app/api/**`)**
+- [x] **T2.6 — Expor Route Handlers REST e stream SSE (`src/app/api/**`)\*\*
   - **O que fazer:** criar `GET /api/conversations`, `GET /api/conversations/[id]/messages`, `POST /api/conversations/[id]/read`, `POST /api/conversations/[id]/assume`, `POST /api/conversations/[id]/release`, `POST /api/conversations/[id]/messages`, `GET /api/events` (SSE com `id: <seq>` e `Last-Event-ID`) e `GET /api/events/sync`.
   - **Como fazer:** Route Handlers finos validando entrada com Zod e mapeando exceções de domínio para HTTP (`200`, `400`, `404`, `409`, `503`).
   - **Para que serve:** expor HTTP real e SSE nativo para o frontend e testes.
@@ -156,32 +156,32 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
   - **Para que serve:** bônus mobile + critério explícito de acessibilidade da Analu.
   - **Validação:** navegação completa apenas com teclado (`Tab`, setas, `Enter`, `Escape`) e viewport `390x844` sem scroll horizontal.
   - **Commit sugerido:** `feat(a11y-mobile): add split mobile navigation, focus management and aria-live announcements`
-- [ ] **Fechamento da Fase 3B:** rodar `npm run types && npm run lint && npm test`, revisar Hard Core/Mobile/A11y e fazer merge da branch `feat/fase-3b-hardcore-mobile-a11y` na `main`.
+- [x] **Fechamento da Fase 3B:** rodar `npm run types && npm run lint && npm test`, revisar Hard Core/Mobile/A11y e fazer merge da branch `feat/fase-3b-hardcore-mobile-a11y` na `main`.
 
 ---
 
 ## Fase 4 — Testes Automatizados e QA Final Interativo (Branch: `test/fase-4-testes-qa`)
 
-- [ ] **T4.1 — Testes Vitest + React Testing Library dos fluxos críticos**
+- [x] **T4.1 — Testes Vitest + React Testing Library dos fluxos críticos**
   - **O que fazer:** escrever testes de integração de UI cobrindo `assumir → enviar (sucesso e falha + retry) → devolver`, preservação de rascunho por conversa, filtro por abas/busca e fila offline.
   - **Como fazer:** usar seletores semânticos (`getByRole`, `getByLabelText`, `getByText`) sem remover assertions.
   - **Para que serve:** entregável obrigatório de testes automatizados do fluxo principal.
   - **Validação:** `npm test` 100% verde.
   - **Commit sugerido:** `test(integration): cover assume, optimistic send retry, release and drafts with rtl`
 
-- [ ] **T4.2 — Suíte E2E Playwright (Desktop `1280x800` e Mobile `390x844`)**
+- [x] **T4.2 — Suíte E2E Playwright (Desktop `1280x800` e Mobile `390x844`)**
   - **O que fazer:** cobrir E2E: (1) `assumir → enviar → falha determinística/retry → devolver`; (2) concorrência `409` entre 2 abas/operadores; (3) SSE bump/unread e auto-scroll condicional; (4) paginação para cima sem pulo; (5) queda e retorno de conexão sem perda nem duplicação; (6) layout mobile.
   - **Como fazer:** usar header de controle de falha apenas nos testes E2E para determinismo.
   - **Para que serve:** garantia real de funcionamento ponta a ponta em navegador real (stack oficial da Analu).
   - **Validação:** `npm run test:e2e` 100% verde.
   - **Commit sugerido:** `test(e2e): add playwright suite for desktop and mobile inbox flows`
 
-- [ ] **T4.3 — QA Final Interativo em contexto limpo**
+- [x] **T4.3 — QA Final Interativo em contexto limpo**
   - **O que fazer:** executar auditoria de código (`code-hygiene`: `/unslop` + `/no-comments`) + simulação interativa no navegador tentando quebrar estados de erro, duplo clique, busca vazia, offline e mobile.
   - **Como fazer:** seguir Seção 7 de `.agents/skills/testing-and-qa/SKILL.md`.
   - **Para que serve:** capturar qualquer detalhe de UX/acessibilidade antes da entrega.
   - **Validação:** zero achados bloqueantes pendentes.
-- [ ] **Fechamento da Fase 4:** confirmar suíte unitária/RTL + Playwright + QA limpo aprovados e fazer merge da branch `test/fase-4-testes-qa` na `main`.
+- [x] **Fechamento da Fase 4:** confirmar suíte unitária/RTL + Playwright + QA limpo aprovados e fazer merge da branch `test/fase-4-testes-qa` na `main`.
 
 ---
 

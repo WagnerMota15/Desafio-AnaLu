@@ -2,15 +2,24 @@
 
 import { Message01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ClinicHeader } from "@/components/domain/clinic-header";
 import { ConversationList } from "@/components/domain/conversation-list";
 import { ConversationPanel } from "@/components/domain/conversation-panel";
-import type { ConversationFilter } from "@/contracts/inbox";
+import { useConnectionStatus } from "@/components/providers/inbox-session-provider";
+import { useToast } from "@/components/ui/toaster";
+import type {
+  ConversationFilter,
+  ListConversationsResponse,
+} from "@/contracts/inbox";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import {
+  inboxQueryKeys,
   useConversationsQuery,
   useMarkAsReadMutation,
+  useSendMessageMutation,
+  type SendMessageVariables,
 } from "@/hooks/use-inbox-queries";
 import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
 import { useOfflineQueue } from "@/hooks/use-offline-queue";
@@ -51,12 +60,61 @@ export function InboxShell() {
     });
   }, []);
 
+  const { toast } = useToast();
+  const { setSseConnected } = useConnectionStatus();
+  const queryClient = useQueryClient();
   const activeQuery = debouncedQuery.trim();
   const conversationsQuery = useConversationsQuery(filter, activeQuery);
   const { mutate: markAsRead } = useMarkAsReadMutation();
 
-  const { getQueuedForConversation, enqueueMessage } =
-    useOfflineQueue(announce);
+  const restoreDraft = useCallback((conversationId: string, text: string) => {
+    if (!text.trim()) {
+      return;
+    }
+    setDraftsByConversationId((prev) => {
+      const existing = prev[conversationId] ?? "";
+      return {
+        ...prev,
+        [conversationId]: existing.trim() ? `${existing}\n${text}` : text,
+      };
+    });
+  }, []);
+
+  const sendMessageMutation = useSendMessageMutation({
+    onConflictRestoreDraft: (conversationId, content, errorMessage) => {
+      restoreDraft(conversationId, content);
+      toast({
+        title: "Envio bloqueado",
+        description: `${errorMessage} Texto devolvido ao rascunho.`,
+        variant: "error",
+      });
+      announce(errorMessage);
+    },
+    onSendFailed: () => {
+      toast({
+        title: "Falha ao enviar mensagem",
+        description: "Você pode tentar novamente direto no balão.",
+        variant: "error",
+      });
+      announce("Falha ao enviar mensagem. Tente novamente no balão.");
+    },
+  });
+
+  const handleSendMessage = useCallback(
+    (
+      variables: SendMessageVariables,
+      callbacks?: {
+        onSuccess?: () => void;
+        onError?: (error: Error) => void;
+      },
+    ) => {
+      sendMessageMutation.mutate(variables, callbacks);
+    },
+    [sendMessageMutation],
+  );
+
+  const { getQueuedForConversation, enqueueMessage, retryOfflineMessage } =
+    useOfflineQueue(announce, restoreDraft);
 
   const handleUnseenIncoming = useCallback(() => {
     setUnseenIncomingCount((prev) => prev + 1);
@@ -67,6 +125,7 @@ export function InboxShell() {
     isSelectedAtBottomRef,
     onUnseenIncoming: handleUnseenIncoming,
     onAnnounce: announce,
+    onConnectionChange: setSseConnected,
   });
 
   const conversations = conversationsQuery.data?.data ?? [];
@@ -78,6 +137,21 @@ export function InboxShell() {
 
   const selectedConversation =
     conversations.find((c) => c.id === selectedConversationId) ?? null;
+
+  const allCachedConversations =
+    queryClient.getQueryData<ListConversationsResponse>(
+      inboxQueryKeys.conversations("all", ""),
+    )?.data ?? conversations;
+  const otherTeamUnreadCount = allCachedConversations.reduce((acc, conv) => {
+    if (
+      conv.ownerType === "team" &&
+      conv.id !== selectedConversationId &&
+      conv.unreadCount > 0
+    ) {
+      return acc + conv.unreadCount;
+    }
+    return acc;
+  }, 0);
 
   function handleSelectConversation(conversationId: string) {
     setSelectedConversationId(conversationId);
@@ -198,6 +272,10 @@ export function InboxShell() {
               onClearUnseenIncoming={handleClearUnseenIncoming}
               queuedMessages={getQueuedForConversation(selectedConversationId)}
               onEnqueueOfflineMessage={enqueueMessage}
+              onRetryOfflineMessage={retryOfflineMessage}
+              onSendMessage={handleSendMessage}
+              isSendingMessage={sendMessageMutation.isPending}
+              otherTeamUnreadCount={otherTeamUnreadCount}
               onAnnounce={announce}
             />
           </div>

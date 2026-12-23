@@ -228,7 +228,7 @@ export function ConversationList({
         >
           {isLoading ? (
             <ConversationListSkeleton />
-          ) : error ? (
+          ) : error && conversations.length === 0 ? (
             <div
               role="alert"
               className="m-2 rounded-lg border border-brand-error-line bg-brand-error-tint p-4 text-center"
@@ -262,13 +262,31 @@ export function ConversationList({
               ) : null}
             </div>
           ) : (
-            <div
-              style={{
-                height: `${virtualizer.getTotalSize()}px`,
-                width: "100%",
-                position: "relative",
-              }}
-            >
+            <>
+              {error ? (
+                <div
+                  role="alert"
+                  className="mb-2 flex items-center justify-between gap-2 rounded-lg border border-brand-error-line bg-brand-error-tint px-3 py-2 text-xs text-brand-error-ink"
+                >
+                  <span className="min-w-0 truncate">
+                    Falha ao atualizar lista.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onRetry}
+                    className="shrink-0 font-semibold underline underline-offset-2 hover:opacity-80"
+                  >
+                    Tentar novamente
+                  </button>
+                </div>
+              ) : null}
+              <div
+                style={{
+                  height: `${virtualizer.getTotalSize()}px`,
+                  width: "100%",
+                  position: "relative",
+                }}
+              >
               {virtualizer.getVirtualItems().map((virtualRow) => {
                 const conv = conversations[virtualRow.index];
                 if (!conv) {
@@ -353,6 +371,7 @@ export function ConversationList({
                 );
               })}
             </div>
+            </>
           )}
         </div>
       </TabsPrimitive.Root>

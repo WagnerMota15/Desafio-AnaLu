@@ -30,15 +30,46 @@ async function parseJsonSafely(response: Response): Promise<unknown> {
   }
 }
 
+const DEFAULT_REQUEST_TIMEOUT_MS = 15_000;
+
 export async function requestJson<TSchema extends z.ZodTypeAny>(
   url: string,
   schema: TSchema,
   init?: RequestInit,
 ): Promise<z.infer<TSchema>> {
+  const timeoutController = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    timeoutController.abort();
+  }, DEFAULT_REQUEST_TIMEOUT_MS);
+
+  const externalSignal = init?.signal;
+  const onExternalAbort = () => {
+    timeoutController.abort();
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      timeoutController.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+
   let response: Response;
   try {
-    response = await fetch(url, init);
+    response = await fetch(url, {
+      ...init,
+      signal: timeoutController.signal,
+    });
   } catch (error) {
+    if (timedOut) {
+      throw new HttpError(
+        0,
+        "NETWORK_ERROR",
+        "Tempo limite da requisição excedido. Tente novamente.",
+      );
+    }
     if (error instanceof DOMException && error.name === "AbortError") {
       throw error;
     }
@@ -47,6 +78,9 @@ export async function requestJson<TSchema extends z.ZodTypeAny>(
       "NETWORK_ERROR",
       "Sem conexão com o servidor. Verifique sua rede.",
     );
+  } finally {
+    clearTimeout(timeoutId);
+    externalSignal?.removeEventListener("abort", onExternalAbort);
   }
 
   const rawBody = await parseJsonSafely(response);

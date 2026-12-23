@@ -17,6 +17,7 @@ interface UseInboxRealtimeOptions {
   isSelectedAtBottomRef: RefObject<boolean>;
   onUnseenIncoming?: () => void;
   onAnnounce?: (text: string) => void;
+  onConnectionChange?: (connected: boolean) => void;
 }
 
 const MAX_RECONNECT_DELAY_MS = 10_000;
@@ -26,9 +27,10 @@ export function useInboxRealtime({
   isSelectedAtBottomRef,
   onUnseenIncoming,
   onAnnounce,
+  onConnectionChange,
 }: UseInboxRealtimeOptions) {
   const queryClient = useQueryClient();
-  const { isOnline } = useConnectionStatus();
+  const { isTransportOnline } = useConnectionStatus();
 
   const lastEventSeqRef = useRef<number>(0);
   const wasDisconnectedRef = useRef<boolean>(false);
@@ -38,6 +40,7 @@ export function useInboxRealtime({
   const selectedConversationIdRef = useRef(selectedConversationId);
   const onUnseenIncomingRef = useRef(onUnseenIncoming);
   const onAnnounceRef = useRef(onAnnounce);
+  const onConnectionChangeRef = useRef(onConnectionChange);
 
   useEffect(() => {
     selectedConversationIdRef.current = selectedConversationId;
@@ -52,8 +55,31 @@ export function useInboxRealtime({
   }, [onAnnounce]);
 
   useEffect(() => {
-    if (!isOnline) {
+    onConnectionChangeRef.current = onConnectionChange;
+  }, [onConnectionChange]);
+
+  useEffect(() => {
+    function handleVisibilityChange() {
+      if (
+        document.visibilityState === "visible" &&
+        selectedConversationIdRef.current &&
+        isSelectedAtBottomRef.current
+      ) {
+        void markConversationAsRead(selectedConversationIdRef.current).catch(
+          () => {},
+        );
+      }
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [isSelectedAtBottomRef]);
+
+  useEffect(() => {
+    if (!isTransportOnline) {
       wasDisconnectedRef.current = true;
+      onConnectionChangeRef.current?.(false);
       if (!hasAnnouncedOfflineRef.current) {
         hasAnnouncedOfflineRef.current = true;
         onAnnounceRef.current?.(
@@ -86,18 +112,27 @@ export function useInboxRealtime({
         });
 
         if (event.payload.message.senderType !== "team") {
+          const isTabVisible =
+            typeof document === "undefined" ||
+            document.visibilityState === "visible";
+
           if (isSelected) {
-            if (isAtBottom) {
+            if (isAtBottom && isTabVisible) {
               void markConversationAsRead(event.payload.conversation.id).catch(
                 () => {},
               );
-            } else {
+            } else if (!isAtBottom) {
               onUnseenIncomingRef.current?.();
             }
+
+            const senderLabel =
+              event.payload.message.senderType === "patient"
+                ? event.payload.conversation.patientName
+                : event.payload.message.senderName;
+            onAnnounceRef.current?.(
+              `Nova mensagem de ${senderLabel}: ${event.payload.message.content}`,
+            );
           }
-          onAnnounceRef.current?.(
-            `Nova mensagem de ${event.payload.message.senderName}: ${event.payload.message.content}`,
-          );
         }
         return;
       }
@@ -135,6 +170,7 @@ export function useInboxRealtime({
 
       es.onopen = () => {
         reconnectAttemptRef.current = 0;
+        onConnectionChangeRef.current?.(true);
         if (wasDisconnectedRef.current) {
           wasDisconnectedRef.current = false;
           onAnnounceRef.current?.("Conexão restaurada.");
@@ -152,6 +188,7 @@ export function useInboxRealtime({
         es.close();
         eventSource = null;
         wasDisconnectedRef.current = true;
+        onConnectionChangeRef.current?.(false);
 
         const attempt = reconnectAttemptRef.current;
         reconnectAttemptRef.current = Math.min(attempt + 1, 5);
@@ -178,7 +215,10 @@ export function useInboxRealtime({
             return;
           }
 
-          if (response.data.truncated) {
+          const serverRestarted =
+            response.data.latestSeq < lastEventSeqRef.current;
+
+          if (response.data.truncated || serverRestarted) {
             lastEventSeqRef.current = response.data.latestSeq;
             void queryClient.invalidateQueries({
               queryKey: inboxQueryKeys.conversationsRoot,
@@ -220,5 +260,5 @@ export function useInboxRealtime({
         eventSource.close();
       }
     };
-  }, [isOnline, isSelectedAtBottomRef, queryClient]);
+  }, [isTransportOnline, isSelectedAtBottomRef, queryClient]);
 }

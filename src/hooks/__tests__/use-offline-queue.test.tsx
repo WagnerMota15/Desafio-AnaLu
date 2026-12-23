@@ -174,7 +174,7 @@ describe("useOfflineQueue", () => {
     expect(sendSpy).toHaveBeenCalledTimes(3);
   });
 
-  it("marca 503 como failed e continua drenando a próxima mensagem; limpa fila da conversa em 409", async () => {
+  it("preserva ordem FIFO em 503 (pausa após 3 falhas até retry manual) e restaura rascunho em 409", async () => {
     const conv = makeTeamConversation("conv-1");
     queryClient.setQueryData<{
       pages: ListMessagesResponse[];
@@ -189,9 +189,12 @@ describe("useOfflineQueue", () => {
       pageParams: [undefined],
     });
 
+    let failCid503 = true;
+    const sendOrder: string[] = [];
     vi.spyOn(apiClient, "sendConversationMessage").mockImplementation(
       async (conversationId, payload) => {
-        if (payload.clientMessageId === "cid-fail-503") {
+        sendOrder.push(payload.clientMessageId);
+        if (payload.clientMessageId === "cid-fail-503" && failCid503) {
           throw new HttpError(503, "SERVICE_UNAVAILABLE", "Erro temporário");
         }
         if (payload.clientMessageId === "cid-lock-409") {
@@ -215,9 +218,12 @@ describe("useOfflineQueue", () => {
       },
     );
 
+    const restoredDrafts: Array<{ conversationId: string; text: string }> = [];
     const { result } = renderHook(
       () => ({
-        queue: useOfflineQueue(),
+        queue: useOfflineQueue(undefined, (conversationId, text) => {
+          restoredDrafts.push({ conversationId, text });
+        }),
         conn: useConnectionStatus(),
       }),
       { wrapper: createWrapper(queryClient) },
@@ -236,10 +242,51 @@ describe("useOfflineQueue", () => {
       });
       result.current.queue.enqueueMessage({
         conversationId: "conv-1",
-        content: "Vai passar",
+        content: "Vai passar depois",
         operator,
         clientMessageId: "cid-ok",
       });
+    });
+
+    act(() => {
+      result.current.conn.setManualOffline(false);
+    });
+
+    // Após 3 tentativas com 503, o 1º item vira failed e pausa o 2º (não passa na frente)
+    await waitFor(
+      () => {
+        expect(result.current.queue.queuedItems[0]?.status).toBe("failed");
+      },
+      { timeout: 6000 },
+    );
+    expect(sendOrder).toEqual([
+      "cid-fail-503",
+      "cid-fail-503",
+      "cid-fail-503",
+    ]);
+
+    // Retry manual libera o 1º e drena o 2º em ordem
+    failCid503 = false;
+    act(() => {
+      result.current.queue.retryOfflineMessage("cid-fail-503");
+    });
+
+    await waitFor(() => {
+      expect(result.current.queue.queuedItems).toHaveLength(0);
+    });
+    expect(sendOrder).toEqual([
+      "cid-fail-503",
+      "cid-fail-503",
+      "cid-fail-503",
+      "cid-fail-503",
+      "cid-ok",
+    ]);
+
+    // Agora testa 409 restaurando o rascunho de todos os itens da conversa
+    act(() => {
+      result.current.conn.setManualOffline(true);
+    });
+    act(() => {
       result.current.queue.enqueueMessage({
         conversationId: "conv-1",
         content: "Vai dar 409",
@@ -248,26 +295,23 @@ describe("useOfflineQueue", () => {
       });
       result.current.queue.enqueueMessage({
         conversationId: "conv-1",
-        content: "Descartada pelo 409",
+        content: "Devolvida ao rascunho",
         operator,
         clientMessageId: "cid-after-409",
       });
     });
-
     act(() => {
       result.current.conn.setManualOffline(false);
     });
 
     await waitFor(() => {
       expect(result.current.queue.queuedItems).toHaveLength(0);
-      const cached = queryClient.getQueryData<{
-        pages: ListMessagesResponse[];
-      }>(inboxQueryKeys.messages("conv-1"));
-      const msgs = cached?.pages[0]?.data.messages ?? [];
-      expect(msgs.map((m) => [m.clientMessageId, m.status])).toEqual([
-        ["cid-fail-503", "failed"],
-        ["cid-ok", "sent"],
-      ]);
     });
-  });
+    expect(restoredDrafts).toEqual([
+      {
+        conversationId: "conv-1",
+        text: "Vai dar 409\nDevolvida ao rascunho",
+      },
+    ]);
+  }, 10_000);
 });

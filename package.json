@@ -13,11 +13,10 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
+    "@hookform/resolvers": "latest",
     "@hugeicons/core-free-icons": "latest",
     "@hugeicons/react": "latest",
-    "@hookform/resolvers": "latest",
     "@radix-ui/react-alert-dialog": "latest",
-    "@radix-ui/react-dialog": "latest",
     "@radix-ui/react-select": "latest",
     "@radix-ui/react-tabs": "latest",
     "@radix-ui/react-toast": "latest",

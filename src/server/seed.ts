@@ -230,10 +230,15 @@ export function createInitialSeed(now: Date = new Date()): SeedDataset {
       ? (CLINIC_OPERATORS[Math.floor(i / 5) % CLINIC_OPERATORS.length] ?? null)
       : null;
 
+    const hasUnread = i % 7 === 0 || (i < 10 && i % 4 === 2);
     const isLongHistory = i < 5;
-    const messageCount = isLongHistory
+    const rawMessageCount = isLongHistory
       ? 90 + Math.floor(rand() * 31)
       : 4 + Math.floor(rand() * 7);
+    const messageCount =
+      hasUnread && rawMessageCount % 2 === 0
+        ? rawMessageCount + 1
+        : rawMessageCount;
     const spanDays = isLongHistory ? 5 : 1 + Math.floor(rand() * 3);
 
     const messages = generateConversationMessages({
@@ -249,8 +254,10 @@ export function createInitialSeed(now: Date = new Date()): SeedDataset {
     if (!lastMessage) {
       throw new Error(`Conversa ${id} gerada sem mensagens.`);
     }
-    const hasUnread = i % 7 === 0 || (i < 10 && i % 4 === 2);
-    const unreadCount = hasUnread ? 1 + Math.floor(rand() * 5) : 0;
+    const unreadCount =
+      hasUnread && lastMessage.senderType === "patient"
+        ? 1 + Math.floor(rand() * 5)
+        : 0;
 
     conversations.push({
       id,

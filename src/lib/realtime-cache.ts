@@ -87,6 +87,19 @@ function updateMessagesConversationMeta(
   };
 }
 
+function parseConversationsQueryKey(queryKey: readonly unknown[]): {
+  filter: ConversationFilter;
+  q: string;
+} {
+  const rawFilter = queryKey[2];
+  const filter: ConversationFilter =
+    rawFilter === "all" || rawFilter === "team" || rawFilter === "agent"
+      ? rawFilter
+      : "all";
+  const q = typeof queryKey[3] === "string" ? queryKey[3] : "";
+  return { filter, q };
+}
+
 function updateConversationsListCache(
   queryClient: QueryClient,
   updatedConversation: Conversation,
@@ -98,7 +111,7 @@ function updateConversationsListCache(
 
   let prevOwnerInAnyNonSearchQuery: Conversation["ownerType"] | undefined;
   for (const [queryKey, old] of queries) {
-    const qVal = (queryKey[3] as string | undefined) ?? "";
+    const { q: qVal } = parseConversationsQueryKey(queryKey);
     if (qVal.trim()) {
       continue;
     }
@@ -114,8 +127,7 @@ function updateConversationsListCache(
       continue;
     }
 
-    const filter = (queryKey[2] as ConversationFilter | undefined) ?? "all";
-    const q = (queryKey[3] as string | undefined) ?? "";
+    const { filter, q } = parseConversationsQueryKey(queryKey);
 
     const prevConvInQuery = old.data.find(
       (c) => c.id === updatedConversation.id,

@@ -13,6 +13,8 @@ export interface QueuedOutgoingMessage {
   content: string;
   operator: Operator;
   createdAt: string;
+  status?: "queued" | "failed";
+  attempts?: number;
 }
 
 export function getOfflineQueueSnapshot(): QueuedOutgoingMessage[] {
@@ -114,6 +116,18 @@ export function removeOfflineMessage(
   const current = readOfflineQueue();
   const next = current.filter(
     (entry) => entry.clientMessageId !== clientMessageId,
+  );
+  writeOfflineQueue(next);
+  return next;
+}
+
+export function updateOfflineMessage(
+  clientMessageId: string,
+  patch: { status?: "queued" | "failed"; attempts?: number },
+): QueuedOutgoingMessage[] {
+  const current = readOfflineQueue();
+  const next = current.map((entry) =>
+    entry.clientMessageId === clientMessageId ? { ...entry, ...patch } : entry,
   );
   writeOfflineQueue(next);
   return next;

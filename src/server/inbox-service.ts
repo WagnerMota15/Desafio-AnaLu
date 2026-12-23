@@ -156,8 +156,10 @@ export class InboxService {
         : allSorted.filter((c) => c.ownerType === filter);
 
     if (query.q) {
-      const normalizedQuery = normalizeSearchText(query.q);
+      const normalizedQuery = normalizeSearchText(query.q.trim());
+      const hasLetters = /[a-z]/.test(normalizedQuery);
       const digitQuery = extractDigits(query.q);
+      const phoneDigitsQuery = digitQuery.replace(/^55(?=\d{2,11}$)/, "");
 
       filtered = filtered.filter((conv) => {
         const matchesName = normalizeSearchText(conv.patientName).includes(
@@ -166,9 +168,12 @@ export class InboxService {
         const matchesRawPhone = conv.patientPhone
           .toLowerCase()
           .includes(normalizedQuery);
+        const convDigits = extractDigits(conv.patientPhone);
         const matchesDigits =
-          digitQuery.length > 0 &&
-          extractDigits(conv.patientPhone).includes(digitQuery);
+          !hasLetters &&
+          phoneDigitsQuery.length > 0 &&
+          (convDigits.includes(phoneDigitsQuery) ||
+            `55${convDigits}`.includes(digitQuery));
 
         return matchesName || matchesRawPhone || matchesDigits;
       });
@@ -290,7 +295,6 @@ export class InboxService {
     options: SendMessageOptions = {},
   ): Promise<{ message: Message; conversation: Conversation; deduplicated: boolean }> {
     const conversation = this.getConversationOrThrow(conversationId);
-    this.assertTeamOwnership(conversation, payload.operatorId);
 
     const idempotencyKey = `${conversationId}:${payload.clientMessageId}`;
     const existingBeforeDelay = this.idempotencyIndex.get(idempotencyKey);
@@ -302,6 +306,8 @@ export class InboxService {
       };
     }
 
+    this.assertTeamOwnership(conversation, payload.operatorId);
+
     if (!options.skipDelay) {
       const delayMs =
         typeof this.simulatedDelayMs === "function"
@@ -312,7 +318,6 @@ export class InboxService {
       }
     }
 
-    this.assertTeamOwnership(conversation, payload.operatorId);
     const existingAfterDelay = this.idempotencyIndex.get(idempotencyKey);
     if (existingAfterDelay) {
       return {
@@ -321,6 +326,7 @@ export class InboxService {
         deduplicated: true,
       };
     }
+    this.assertTeamOwnership(conversation, payload.operatorId);
 
     const shouldFail =
       options.forceFail === true ||

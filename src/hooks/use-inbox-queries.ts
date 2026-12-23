@@ -24,7 +24,11 @@ import {
   releaseConversation,
   sendConversationMessage,
 } from "@/lib/api-client";
-import { isHttpError } from "@/lib/http-error";
+import {
+  removeFailedMessage,
+  upsertFailedMessage,
+} from "@/lib/failed-messages";
+import { getErrorMessage, isHttpError } from "@/lib/http-error";
 
 export const inboxQueryKeys = {
   all: ["inbox"] as const,
@@ -189,7 +193,18 @@ export interface SendMessageVariables {
   isRetry?: boolean;
 }
 
-export function useSendMessageMutation() {
+export interface SendMessageMutationOptions {
+  onConflictRestoreDraft?: (
+    conversationId: string,
+    content: string,
+    errorMessage: string,
+  ) => void;
+  onSendFailed?: (conversationId: string) => void;
+}
+
+export function useSendMessageMutation(
+  options?: SendMessageMutationOptions,
+) {
   const queryClient = useQueryClient();
 
   return useMutation({
@@ -251,6 +266,7 @@ export function useSendMessageMutation() {
       });
     },
     onSuccess: (response, variables) => {
+      removeFailedMessage(variables.clientMessageId);
       const queryKey = inboxQueryKeys.messages(variables.conversationId);
       const { message: confirmedMessage, conversation: updatedConversation } =
         response.data;
@@ -308,6 +324,7 @@ export function useSendMessageMutation() {
       const queryKey = inboxQueryKeys.messages(variables.conversationId);
 
       if (isHttpError(error) && error.status === 409) {
+        removeFailedMessage(variables.clientMessageId);
         queryClient.setQueryData<MessagesInfiniteData>(queryKey, (old) => {
           if (!old || old.pages.length === 0) {
             return old;
@@ -336,8 +353,22 @@ export function useSendMessageMutation() {
         void queryClient.invalidateQueries({
           queryKey: inboxQueryKeys.conversationsRoot,
         });
+        options?.onConflictRestoreDraft?.(
+          variables.conversationId,
+          variables.content,
+          getErrorMessage(error),
+        );
         return;
       }
+
+      upsertFailedMessage({
+        clientMessageId: variables.clientMessageId,
+        conversationId: variables.conversationId,
+        content: variables.content,
+        operator: variables.operator,
+        createdAt: new Date().toISOString(),
+      });
+      options?.onSendFailed?.(variables.conversationId);
 
       queryClient.setQueryData<MessagesInfiniteData>(queryKey, (old) => {
         if (!old || old.pages.length === 0) {

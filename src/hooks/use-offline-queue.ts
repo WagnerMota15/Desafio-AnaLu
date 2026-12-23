@@ -7,6 +7,7 @@ import { useToast } from "@/components/ui/toaster";
 import type { Message, Operator } from "@/contracts/inbox";
 import { inboxQueryKeys } from "@/hooks/use-inbox-queries";
 import { sendConversationMessage } from "@/lib/api-client";
+import { removeFailedMessage } from "@/lib/failed-messages";
 import { getErrorMessage, isHttpError } from "@/lib/http-error";
 import {
   enqueueOfflineMessage,
@@ -16,6 +17,7 @@ import {
   removeOfflineMessage,
   removeOfflineMessagesForConversation,
   subscribeOfflineQueue,
+  updateOfflineMessage,
   type QueuedOutgoingMessage,
 } from "@/lib/offline-queue";
 import {
@@ -41,7 +43,10 @@ function toQueuedMessage(
   };
 }
 
-export function useOfflineQueue(onAnnounce?: (text: string) => void) {
+export function useOfflineQueue(
+  onAnnounce?: (text: string) => void,
+  onRestoreDraft?: (conversationId: string, text: string) => void,
+) {
   const queryClient = useQueryClient();
   const { isOnline } = useConnectionStatus();
   const { toast } = useToast();
@@ -55,8 +60,17 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
   const isDrainingRef = useRef(false);
   const isOnlineRef = useRef(isOnline);
   const onAnnounceRef = useRef(onAnnounce);
+  const onRestoreDraftRef = useRef(onRestoreDraft);
   const retryAttemptRef = useRef(0);
   const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    onAnnounceRef.current = onAnnounce;
+  }, [onAnnounce]);
+
+  useEffect(() => {
+    onRestoreDraftRef.current = onRestoreDraft;
+  }, [onRestoreDraft]);
 
   useEffect(() => {
     isMountedRef.current = true;
@@ -80,15 +94,11 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
     }
   }, [isOnline]);
 
-  useEffect(() => {
-    onAnnounceRef.current = onAnnounce;
-  }, [onAnnounce]);
-
   const getQueuedForConversation = useCallback(
     (conversationId: string): Message[] =>
       queuedItems
         .filter((item) => item.conversationId === conversationId)
-        .map((item) => toQueuedMessage(item, "queued")),
+        .map((item) => toQueuedMessage(item, item.status ?? "queued")),
     [queuedItems],
   );
 
@@ -131,7 +141,7 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
     try {
       while (isMountedRef.current && isOnlineRef.current) {
         const [item] = readOfflineQueue();
-        if (!item) {
+        if (!item || item.status === "failed") {
           break;
         }
 
@@ -150,6 +160,7 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
 
           retryAttemptRef.current = 0;
           removeOfflineMessage(item.clientMessageId);
+          removeFailedMessage(item.clientMessageId);
           upsertMessageInCache(
             queryClient,
             item.conversationId,
@@ -165,7 +176,14 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
             const removedItems = readOfflineQueue().filter(
               (entry) => entry.conversationId === item.conversationId,
             );
+            if (removedItems.length > 0) {
+              onRestoreDraftRef.current?.(
+                item.conversationId,
+                removedItems.map((entry) => entry.content).join("\n"),
+              );
+            }
             for (const removed of removedItems) {
+              removeFailedMessage(removed.clientMessageId);
               removeMessageByClientIdFromCache(
                 queryClient,
                 item.conversationId,
@@ -184,7 +202,7 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
             const message = getErrorMessage(error);
             toast({
               title: "Envio bloqueado ao reconectar",
-              description: message,
+              description: `${message} Texto devolvido ao rascunho.`,
               variant: "error",
             });
             onAnnounceRef.current?.(message);
@@ -209,8 +227,35 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
             break;
           }
 
+          const nextAttempts = (item.attempts ?? 0) + 1;
+          if (isHttpError(error) && error.status >= 500 && nextAttempts < 3) {
+            updateOfflineMessage(item.clientMessageId, {
+              status: "queued",
+              attempts: nextAttempts,
+            });
+            upsertMessageInCache(
+              queryClient,
+              item.conversationId,
+              toQueuedMessage(item, "queued"),
+            );
+
+            if (isMountedRef.current && isOnlineRef.current) {
+              const delay = Math.min(
+                1000 * 2 ** (nextAttempts - 1),
+                MAX_RETRY_DELAY_MS,
+              );
+              retryTimerRef.current = setTimeout(() => {
+                void drainQueue();
+              }, delay);
+            }
+            break;
+          }
+
           retryAttemptRef.current = 0;
-          removeOfflineMessage(item.clientMessageId);
+          updateOfflineMessage(item.clientMessageId, {
+            status: "failed",
+            attempts: nextAttempts,
+          });
           upsertMessageInCache(
             queryClient,
             item.conversationId,
@@ -218,12 +263,14 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
           );
           toast({
             title: "Falha ao enviar mensagem da fila",
-            description: "Você pode tentar novamente direto no balão.",
+            description:
+              "A fila foi pausada para preservar a ordem. Tente novamente no balão.",
             variant: "error",
           });
           onAnnounceRef.current?.(
-            "Uma mensagem da fila falhou ao enviar. Você pode tentar novamente.",
+            "Uma mensagem da fila falhou após 3 tentativas. Tente novamente no balão.",
           );
+          break;
         }
       }
     } finally {
@@ -231,16 +278,30 @@ export function useOfflineQueue(onAnnounce?: (text: string) => void) {
     }
   }, [queryClient, toast]);
 
+  const retryOfflineMessage = useCallback(
+    (clientMessageId: string) => {
+      updateOfflineMessage(clientMessageId, { status: "queued", attempts: 0 });
+      if (isOnlineRef.current && !isDrainingRef.current) {
+        void drainQueue();
+      }
+    },
+    [drainQueue],
+  );
+
   useEffect(() => {
-    if (!isOnline || queuedItems.length === 0 || isDrainingRef.current) {
+    const hasPendingQueue = queuedItems.some(
+      (entry) => entry.status !== "failed",
+    );
+    if (!isOnline || !hasPendingQueue || isDrainingRef.current) {
       return;
     }
     void drainQueue();
-  }, [drainQueue, isOnline, queuedItems.length]);
+  }, [drainQueue, isOnline, queuedItems]);
 
   return {
     queuedItems,
     getQueuedForConversation,
     enqueueMessage,
+    retryOfflineMessage,
   };
 }

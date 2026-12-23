@@ -350,4 +350,57 @@ describe("InboxService", () => {
       expect(agentReply.conversation.isAgentTyping).toBe(false);
     });
   });
+
+  describe("regressões de busca e idempotência", () => {
+    it("não casa dígitos genéricos quando busca tem letras (ex.: 'ana 9') e suporta DDI +55 no telefone", () => {
+      const service = createTestService();
+      const mixedResult = service.listConversations({
+        filter: "all",
+        q: "ana 9",
+      });
+      expect(mixedResult.data.length).toBeLessThan(10);
+
+      const ddiResult = service.listConversations({
+        filter: "all",
+        q: "+55 79 90000-1000",
+      });
+      expect(ddiResult.data.length).toBeGreaterThanOrEqual(1);
+      expect(
+        ddiResult.data.some((c) => c.patientPhone === "(79) 90000-1000"),
+      ).toBe(true);
+    });
+
+    it("retorna mensagem deduplicada mesmo se a conversa tiver sido devolvida ao agente após o envio original", async () => {
+      const service = createTestService();
+      const conv = service.listConversations({ filter: "agent" }).data[0]!;
+      service.assumeConversation(conv.id, {
+        operatorId: CARLA.id,
+        operatorName: CARLA.displayName,
+      });
+
+      const first = await service.sendMessage(
+        conv.id,
+        {
+          clientMessageId: "client-idem-after-release",
+          content: "Mensagem já entregue",
+          operatorId: CARLA.id,
+        },
+        { forceFail: false },
+      );
+
+      service.releaseConversation(conv.id, { operatorId: CARLA.id });
+
+      const retry = await service.sendMessage(
+        conv.id,
+        {
+          clientMessageId: "client-idem-after-release",
+          content: "Mensagem já entregue",
+          operatorId: CARLA.id,
+        },
+        { forceFail: false },
+      );
+      expect(retry.deduplicated).toBe(true);
+      expect(retry.message.id).toBe(first.message.id);
+    });
+  });
 });

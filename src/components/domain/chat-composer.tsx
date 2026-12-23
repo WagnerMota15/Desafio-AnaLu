@@ -23,8 +23,6 @@ interface ChatComposerProps {
   draft: string;
   onDraftChange: (nextDraft: string) => void;
   onSend: (content: string) => void;
-  onAssume: () => void;
-  isAssuming: boolean;
   isSending: boolean;
   isOnline: boolean;
   inputRef?: RefObject<HTMLTextAreaElement | null>;
@@ -36,8 +34,6 @@ export function ChatComposer({
   draft,
   onDraftChange,
   onSend,
-  onAssume,
-  isAssuming,
   isSending,
   isOnline,
   inputRef,
@@ -58,22 +54,12 @@ export function ChatComposer({
   if (conversation.ownerType === "agent") {
     return (
       <div className="border-t border-brand-line bg-brand-surface px-4 py-3 sm:px-5">
-        <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-brand-urgent-line bg-brand-orange-soft px-4 py-3 sm:flex-row sm:items-center">
+        <div className="rounded-lg border border-brand-urgent-line bg-brand-orange-soft px-4 py-3">
           <p className="text-xs font-medium text-brand-urgent-ink sm:text-sm">
             {isOnline
-              ? "Analu está atendendo esta conversa. Assuma o atendimento para responder ao paciente."
+              ? 'Analu está atendendo esta conversa. Use "Assumir conversa" no topo para responder ao paciente.'
               : "Analu está atendendo esta conversa. Reconecte-se para assumir o atendimento."}
           </p>
-          <button
-            type="button"
-            onClick={onAssume}
-            disabled={isAssuming || !isOnline}
-            aria-busy={isAssuming}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-brand-orange-strong px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9"
-          >
-            {isAssuming ? <Spinner size={14} /> : null}
-            <span>{isAssuming ? "Assumindo..." : "Assumir conversa"}</span>
-          </button>
         </div>
       </div>
     );
@@ -138,7 +124,7 @@ export function ChatComposer({
           onKeyDown={handleKeyDown}
           aria-invalid={Boolean(errors.content)}
           aria-describedby={errors.content ? "composer-error" : undefined}
-          placeholder={`Escreva sua resposta para ${conversation.patientName}...`}
+          placeholder="Escreva sua resposta..."
           className="max-h-32 min-h-[38px] flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-brand-dark placeholder:text-brand-ink-3 focus:outline-none"
         />
         <button

@@ -77,12 +77,9 @@ export function ClinicHeader() {
           aria-hidden="true"
           className="size-2.5 shrink-0 rounded-full bg-brand-orange"
         />
-        <span className="text-[17px] font-bold tracking-tight text-brand-dark">
+        <h1 className="text-[17px] font-bold tracking-tight text-brand-dark">
           analu
-        </span>
-        <span className="hidden rounded-full bg-brand-bg-3 px-2 py-0.5 text-[11px] font-medium text-brand-ink-2 sm:inline-flex">
-          Inbox da Clínica
-        </span>
+        </h1>
       </div>
 
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
