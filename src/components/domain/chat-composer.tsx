@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, RefObject } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import type { Conversation, Operator } from "@/contracts/inbox";
@@ -26,6 +26,8 @@ interface ChatComposerProps {
   onAssume: () => void;
   isAssuming: boolean;
   isSending: boolean;
+  isOnline: boolean;
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
 }
 
 export function ChatComposer({
@@ -37,6 +39,8 @@ export function ChatComposer({
   onAssume,
   isAssuming,
   isSending,
+  isOnline,
+  inputRef,
 }: ChatComposerProps) {
   const isOwnedByCurrentOperator =
     conversation.ownerType === "team" &&
@@ -56,15 +60,16 @@ export function ChatComposer({
       <div className="border-t border-brand-line bg-brand-surface px-4 py-3 sm:px-5">
         <div className="flex flex-col items-start justify-between gap-3 rounded-lg border border-brand-urgent-line bg-brand-orange-soft px-4 py-3 sm:flex-row sm:items-center">
           <p className="text-xs font-medium text-brand-urgent-ink sm:text-sm">
-            Analu está atendendo esta conversa. Assuma o atendimento para
-            responder ao paciente.
+            {isOnline
+              ? "Analu está atendendo esta conversa. Assuma o atendimento para responder ao paciente."
+              : "Analu está atendendo esta conversa. Reconecte-se para assumir o atendimento."}
           </p>
           <button
             type="button"
             onClick={onAssume}
-            disabled={isAssuming}
+            disabled={isAssuming || !isOnline}
             aria-busy={isAssuming}
-            className="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-lg bg-brand-orange-strong px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-brand-orange-strong px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9"
           >
             {isAssuming ? <Spinner size={14} /> : null}
             <span>{isAssuming ? "Assumindo..." : "Assumir conversa"}</span>
@@ -124,6 +129,12 @@ export function ChatComposer({
           id="chat-composer-input"
           rows={1}
           {...contentRegister}
+          ref={(node) => {
+            contentRegister.ref(node);
+            if (inputRef) {
+              inputRef.current = node;
+            }
+          }}
           onKeyDown={handleKeyDown}
           aria-invalid={Boolean(errors.content)}
           aria-describedby={errors.content ? "composer-error" : undefined}
@@ -134,7 +145,7 @@ export function ChatComposer({
           type="submit"
           disabled={!canSend}
           aria-busy={isSending}
-          className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-lg bg-brand-dark px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-brand-dark px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9"
         >
           {isSending ? <Spinner size={14} /> : null}
           <span>Enviar</span>

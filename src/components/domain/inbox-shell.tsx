@@ -2,7 +2,7 @@
 
 import { Message01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ClinicHeader } from "@/components/domain/clinic-header";
 import { ConversationList } from "@/components/domain/conversation-list";
 import { ConversationPanel } from "@/components/domain/conversation-panel";
@@ -12,6 +12,8 @@ import {
   useConversationsQuery,
   useMarkAsReadMutation,
 } from "@/hooks/use-inbox-queries";
+import { useInboxRealtime } from "@/hooks/use-inbox-realtime";
+import { useOfflineQueue } from "@/hooks/use-offline-queue";
 
 export function InboxShell() {
   const [filter, setFilter] = useState<ConversationFilter>("all");
@@ -23,10 +25,49 @@ export function InboxShell() {
   const [draftsByConversationId, setDraftsByConversationId] = useState<
     Record<string, string>
   >({});
+  const [unseenIncomingCount, setUnseenIncomingCount] = useState(0);
+  const [liveAnnouncement, setLiveAnnouncement] = useState("");
+
+  const isSelectedAtBottomRef = useRef(true);
+  const focusListItemFnRef = useRef<((id: string) => void) | null>(null);
+  const announceRafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (announceRafRef.current !== null) {
+        cancelAnimationFrame(announceRafRef.current);
+      }
+    };
+  }, []);
+
+  const announce = useCallback((text: string) => {
+    if (announceRafRef.current !== null) {
+      cancelAnimationFrame(announceRafRef.current);
+    }
+    setLiveAnnouncement("");
+    announceRafRef.current = requestAnimationFrame(() => {
+      announceRafRef.current = null;
+      setLiveAnnouncement(text);
+    });
+  }, []);
 
   const activeQuery = debouncedQuery.trim();
   const conversationsQuery = useConversationsQuery(filter, activeQuery);
-  const markAsReadMutation = useMarkAsReadMutation();
+  const { mutate: markAsRead } = useMarkAsReadMutation();
+
+  const { getQueuedForConversation, enqueueMessage } =
+    useOfflineQueue(announce);
+
+  const handleUnseenIncoming = useCallback(() => {
+    setUnseenIncomingCount((prev) => prev + 1);
+  }, []);
+
+  useInboxRealtime({
+    selectedConversationId,
+    isSelectedAtBottomRef,
+    onUnseenIncoming: handleUnseenIncoming,
+    onAnnounce: announce,
+  });
 
   const conversations = conversationsQuery.data?.data ?? [];
   const counts = conversationsQuery.data?.meta.counts ?? {
@@ -40,11 +81,45 @@ export function InboxShell() {
 
   function handleSelectConversation(conversationId: string) {
     setSelectedConversationId(conversationId);
+    setUnseenIncomingCount(0);
+    isSelectedAtBottomRef.current = true;
     const target = conversations.find((c) => c.id === conversationId);
     if (target && target.unreadCount > 0) {
-      markAsReadMutation.mutate(conversationId);
+      markAsRead(conversationId);
     }
   }
+
+  function handleBackToList() {
+    const previousId = selectedConversationId;
+    setSelectedConversationId(null);
+    setUnseenIncomingCount(0);
+    if (previousId) {
+      requestAnimationFrame(() => {
+        focusListItemFnRef.current?.(previousId);
+      });
+    }
+  }
+
+  function handleEscapeToList() {
+    if (selectedConversationId) {
+      focusListItemFnRef.current?.(selectedConversationId);
+    }
+  }
+
+  const handleAtBottomChange = useCallback((atBottom: boolean) => {
+    isSelectedAtBottomRef.current = atBottom;
+  }, []);
+
+  const handleClearUnseenIncoming = useCallback(() => {
+    setUnseenIncomingCount(0);
+    if (selectedConversationId) {
+      markAsRead(selectedConversationId);
+    }
+  }, [markAsRead, selectedConversationId]);
+
+  const registerFocusItem = useCallback((fn: (id: string) => void) => {
+    focusListItemFnRef.current = fn;
+  }, []);
 
   function handleDraftChange(conversationId: string, nextDraft: string) {
     setDraftsByConversationId((prev) => ({
@@ -64,9 +139,26 @@ export function InboxShell() {
 
   return (
     <div className="flex min-h-dvh flex-col bg-brand-bg">
-      <ClinicHeader />
+      <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
+        className="sr-only"
+      >
+        {liveAnnouncement}
+      </div>
 
-      <main className="flex h-[calc(100dvh-3.5rem)] overflow-hidden">
+      <div className={selectedConversationId ? "hidden md:block" : "block"}>
+        <ClinicHeader />
+      </div>
+
+      <main
+        className={`flex overflow-hidden ${
+          selectedConversationId
+            ? "h-dvh md:h-[calc(100dvh-3.5rem)]"
+            : "h-[calc(100dvh-3.5rem)]"
+        }`}
+      >
         <ConversationList
           conversations={conversations}
           counts={counts}
@@ -85,10 +177,12 @@ export function InboxShell() {
           onRetry={() => {
             void conversationsQuery.refetch();
           }}
+          className={selectedConversationId ? "hidden md:flex" : "flex"}
+          registerFocusItem={registerFocusItem}
         />
 
         {selectedConversationId ? (
-          <div className="hidden min-w-0 flex-1 md:flex">
+          <div className="flex min-w-0 flex-1">
             <ConversationPanel
               key={selectedConversationId}
               conversationId={selectedConversationId}
@@ -97,6 +191,14 @@ export function InboxShell() {
               onDraftChange={(nextDraft) =>
                 handleDraftChange(selectedConversationId, nextDraft)
               }
+              onBackToList={handleBackToList}
+              onEscapeToList={handleEscapeToList}
+              onAtBottomChange={handleAtBottomChange}
+              unseenIncomingCount={unseenIncomingCount}
+              onClearUnseenIncoming={handleClearUnseenIncoming}
+              queuedMessages={getQueuedForConversation(selectedConversationId)}
+              onEnqueueOfflineMessage={enqueueMessage}
+              onAnnounce={announce}
             />
           </div>
         ) : (

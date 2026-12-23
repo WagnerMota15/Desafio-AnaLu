@@ -136,21 +136,21 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
 
 ## Fase 3B — Hard Core, Mobile e Acessibilidade (Branch: `feat/fase-3b-hardcore-mobile-a11y`)
 
-- [ ] **T3.6 — Auto-scroll condicional + Hard Core 1 (paginação para cima sem pulo)**
+- [x] **T3.6 — Auto-scroll condicional + Hard Core 1 (paginação para cima sem pulo)**
   - **O que fazer:** integrar `useInfiniteQuery` para carregar páginas anteriores (`before=<cursor>`) ao rolar próximo ao topo, preservando `scrollTop` com `useLayoutEffect` (zero pulo de tela) + auto-scroll ao fundo **somente** se o usuário já estava próximo ao fim, exibindo botão flutuante _"Nova mensagem ↓"_ quando estiver lendo histórico.
   - **Como fazer:** capturar `prevScrollHeight` e `prevScrollTop` antes do prepend de mensagens antigas e ajustar `scrollTop = prevScrollTop + (nextScrollHeight - prevScrollHeight)` antes do _paint_.
   - **Para que serve:** detalhe de UX essencial + Hard Core 1.
   - **Validação:** carregar páginas antigas mantém exatamente a mesma mensagem visível na viewport.
   - **Commit sugerido:** `feat(chat-scroll): implement conditional auto-scroll and jump-free upward history pagination`
 
-- [ ] **T3.7 — Hook SSE + Hard Core 2 (reconexão `Last-Event-ID`, fila offline e deduplicação)**
+- [x] **T3.7 — Hook SSE + Hard Core 2 (reconexão `Last-Event-ID`, fila offline e deduplicação)**
   - **O que fazer:** conectar `EventSource` em `/api/events`, atualizar cache do TanStack Query incrementalmente (bump + `unreadCount` em conversa fechada, append em conversa aberta), pausar/reconectar em modo offline, executar _catch-up_ via `/api/events/sync?afterSeq=` ao reconectar, e drenar fila local ordenada de mensagens `queued` com deduplicação por `id`/`clientMessageId`.
   - **Como fazer:** manter `lastEventSeq` em `ref`/estado e persistir fila offline por aba/conversa de forma segura (sem vazar dados sensíveis desnecessários).
   - **Para que serve:** tempo real sem reload + Hard Core 2 completo.
   - **Validação:** simular queda, enviar mensagem offline + receber mensagem no servidor, restaurar conexão e confirmar 0 perdas e 0 duplicações.
   - **Commit sugerido:** `feat(realtime): add sse cache sync, event catch-up and ordered offline send queue`
 
-- [ ] **T3.8 — Layout Mobile (`375px–390px`) em telas separadas e acessibilidade completa**
+- [x] **T3.8 — Layout Mobile (`375px–390px`) em telas separadas e acessibilidade completa**
   - **O que fazer:** implementar navegação lista ↔ conversa no mobile com botão voltar (`>= 44×44px`), gerenciamento de foco ao abrir/voltar conversa e ao assumir/devolver, navegação por teclado na lista e região `aria-live="polite"` anunciando novas mensagens e status de envio/erro.
   - **Como fazer:** validar responsividade sem overflow horizontal e contraste WCAG AA em todos os tokens.
   - **Para que serve:** bônus mobile + critério explícito de acessibilidade da Analu.

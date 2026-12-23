@@ -2,7 +2,7 @@
 
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRef } from "react";
+import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
 import type { Conversation, ConversationFilter } from "@/contracts/inbox";
 import { SearchInput } from "@/components/ui/search-input";
 import { formatListTimestamp } from "@/lib/date-format";
@@ -30,6 +30,8 @@ interface ConversationListProps {
   isFetching: boolean;
   error: unknown;
   onRetry: () => void;
+  className?: string;
+  registerFocusItem?: (fn: (conversationId: string) => void) => void;
 }
 
 const EMPTY_LABELS_BY_FILTER: Record<ConversationFilter, string> = {
@@ -86,6 +88,8 @@ export function ConversationList({
   isFetching,
   error,
   onRetry,
+  className,
+  registerFocusItem,
 }: ConversationListProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
 
@@ -98,12 +102,85 @@ export function ConversationList({
     gap: 6,
   });
 
+  const focusByIndex = useCallback(
+    (nextIndex: number) => {
+      const target = conversations[nextIndex];
+      if (!target) {
+        return;
+      }
+      virtualizer.scrollToIndex(nextIndex, { align: "auto" });
+      requestAnimationFrame(() => {
+        const button = scrollContainerRef.current?.querySelector<HTMLButtonElement>(
+          `button[data-conversation-id="${CSS.escape(target.id)}"]`,
+        );
+        button?.focus();
+      });
+    },
+    [conversations, virtualizer],
+  );
+
+  useEffect(() => {
+    if (!registerFocusItem) {
+      return;
+    }
+    registerFocusItem((conversationId: string) => {
+      const targetIndex = conversations.findIndex(
+        (c) => c.id === conversationId,
+      );
+      if (targetIndex >= 0) {
+        focusByIndex(targetIndex);
+        return;
+      }
+      if (conversations.length > 0) {
+        focusByIndex(0);
+        return;
+      }
+      const activeTab = document.querySelector<HTMLElement>(
+        '[role="tab"][data-state="active"]',
+      );
+      activeTab?.focus();
+    });
+  }, [conversations, focusByIndex, registerFocusItem]);
+
+  function handleItemKeyDown(
+    event: KeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) {
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      if (index + 1 < conversations.length) {
+        focusByIndex(index + 1);
+      }
+      return;
+    }
+    if (event.key === "ArrowUp") {
+      event.preventDefault();
+      if (index - 1 >= 0) {
+        focusByIndex(index - 1);
+      }
+      return;
+    }
+    if (event.key === "Home") {
+      event.preventDefault();
+      if (conversations.length > 0) {
+        focusByIndex(0);
+      }
+      return;
+    }
+    if (event.key === "End") {
+      event.preventDefault();
+      if (conversations.length > 0) {
+        focusByIndex(conversations.length - 1);
+      }
+    }
+  }
+
   const emptyStateLabel = EMPTY_LABELS_BY_FILTER[filter];
 
   return (
     <aside
       aria-label="Lista de conversas"
-      className="flex h-full w-full shrink-0 flex-col border-r border-brand-line bg-brand-surface md:w-[360px]"
+      className={`flex h-full w-full shrink-0 flex-col border-r border-brand-line bg-brand-surface md:w-[360px] ${className ?? ""}`}
     >
       <div className="border-b border-brand-line px-3.5 pt-3 pb-2.5">
         <SearchInput
@@ -218,7 +295,11 @@ export function ConversationList({
                   >
                     <button
                       type="button"
+                      data-conversation-id={conv.id}
                       onClick={() => onSelectConversation(conv.id)}
+                      onKeyDown={(event) =>
+                        handleItemKeyDown(event, virtualRow.index)
+                      }
                       aria-current={isSelected ? "true" : undefined}
                       className={`flex w-full flex-col gap-1.5 rounded-lg border px-3 py-2.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-orange ${
                         isSelected
