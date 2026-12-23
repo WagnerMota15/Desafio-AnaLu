@@ -1,15 +1,26 @@
 "use client";
 
-import { Cancel01Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon, Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { ChatComposer } from "@/components/domain/chat-composer";
 import { MessageBubble } from "@/components/domain/message-bubble";
-import { useOperator } from "@/components/providers/inbox-session-provider";
+import {
+  useConnectionStatus,
+  useOperator,
+} from "@/components/providers/inbox-session-provider";
 import { Spinner } from "@/components/ui/spinner";
 import { useToast } from "@/components/ui/toaster";
-import type { Conversation, Message } from "@/contracts/inbox";
+import type { Conversation, Message, Operator } from "@/contracts/inbox";
 import {
   useAssumeConversationMutation,
   useConversationMessagesQuery,
@@ -24,6 +35,19 @@ interface ConversationPanelProps {
   summaryConversation: Conversation | null;
   draft: string;
   onDraftChange: (nextDraft: string) => void;
+  onBackToList?: () => void;
+  onEscapeToList?: () => void;
+  onAtBottomChange?: (atBottom: boolean) => void;
+  unseenIncomingCount: number;
+  onClearUnseenIncoming: () => void;
+  queuedMessages: Message[];
+  onEnqueueOfflineMessage: (params: {
+    conversationId: string;
+    content: string;
+    operator: Operator;
+    clientMessageId: string;
+  }) => void;
+  onAnnounce: (text: string) => void;
 }
 
 function getLocalDayKey(isoDate: string): string {
@@ -57,8 +81,17 @@ export function ConversationPanel({
   summaryConversation,
   draft,
   onDraftChange,
+  onBackToList,
+  onEscapeToList,
+  onAtBottomChange,
+  unseenIncomingCount,
+  onClearUnseenIncoming,
+  queuedMessages,
+  onEnqueueOfflineMessage,
+  onAnnounce,
 }: ConversationPanelProps) {
   const { operator } = useOperator();
+  const { isOnline, toggleSimulatedOffline } = useConnectionStatus();
   const { toast } = useToast();
   const [conflictBanner, setConflictBanner] = useState<string | null>(null);
   const [releaseDialogOpen, setReleaseDialogOpen] = useState(false);
@@ -69,29 +102,184 @@ export function ConversationPanel({
   const sendMutation = useSendMessageMutation();
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const backButtonRef = useRef<HTMLButtonElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const assumeButtonRef = useRef<HTMLButtonElement>(null);
+  const composerInputRef = useRef<HTMLTextAreaElement>(null);
+
   const hasScrolledInitialRef = useRef(false);
+  const isNearBottomRef = useRef(true);
+  const shouldForceScrollBottomRef = useRef(false);
+  const shouldFocusAssumeAfterReleaseRef = useRef(false);
+  const lastMessageIdRef = useRef<string | null>(null);
+  const wasAgentTypingRef = useRef(false);
+  const prependAnchorRef = useRef<{
+    anchorMessageId: string;
+    anchorOffsetTop: number;
+  } | null>(null);
+
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      const target = backButtonRef.current ?? headingRef.current;
+      target?.focus({ preventScroll: true });
+    }
+  }, []);
 
   const pages = messagesQuery.data?.pages;
   const activeConversation =
     pages?.[0]?.data.conversation ?? summaryConversation;
 
   const messages = useMemo(() => {
-    if (!pages || pages.length === 0) {
-      return [] as Message[];
+    const serverMessages =
+      pages && pages.length > 0
+        ? [...pages].reverse().flatMap((page) => page.data.messages)
+        : ([] as Message[]);
+
+    if (queuedMessages.length === 0) {
+      return serverMessages;
     }
-    return [...pages].reverse().flatMap((page) => page.data.messages);
-  }, [pages]);
+
+    const existingClientIds = new Set(
+      serverMessages
+        .map((m) => m.clientMessageId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const missingQueued = queuedMessages.filter(
+      (q) => !q.clientMessageId || !existingClientIds.has(q.clientMessageId),
+    );
+    return missingQueued.length > 0
+      ? [...serverMessages, ...missingQueued]
+      : serverMessages;
+  }, [pages, queuedMessages]);
+
+  const triggerLoadOlderMessages = useCallback(() => {
+    const el = scrollContainerRef.current;
+    const firstMsg = messages[0];
+    if (
+      !el ||
+      !firstMsg ||
+      !messagesQuery.hasNextPage ||
+      messagesQuery.isFetchingNextPage
+    ) {
+      return;
+    }
+
+    const anchorEl = el.querySelector<HTMLElement>(
+      `[data-message-id="${CSS.escape(firstMsg.id)}"]`,
+    );
+    if (anchorEl) {
+      prependAnchorRef.current = {
+        anchorMessageId: firstMsg.id,
+        anchorOffsetTop:
+          anchorEl.getBoundingClientRect().top - el.getBoundingClientRect().top,
+      };
+    } else {
+      prependAnchorRef.current = null;
+    }
+
+    void messagesQuery.fetchNextPage().catch(() => {
+      prependAnchorRef.current = null;
+    });
+  }, [messages, messagesQuery]);
 
   useLayoutEffect(() => {
     const el = scrollContainerRef.current;
-    if (!el || messages.length === 0 || hasScrolledInitialRef.current) {
+    if (!el || messages.length === 0) {
+      return;
+    }
+
+    if (!hasScrolledInitialRef.current) {
+      el.scrollTop = el.scrollHeight;
+      hasScrolledInitialRef.current = true;
+      isNearBottomRef.current = true;
+      onAtBottomChange?.(true);
+      lastMessageIdRef.current = messages[messages.length - 1]?.id ?? null;
+      wasAgentTypingRef.current = Boolean(activeConversation?.isAgentTyping);
+      return;
+    }
+
+    if (prependAnchorRef.current) {
+      if (messages[0]?.id !== prependAnchorRef.current.anchorMessageId) {
+        const anchorEl = el.querySelector<HTMLElement>(
+          `[data-message-id="${CSS.escape(prependAnchorRef.current.anchorMessageId)}"]`,
+        );
+        if (anchorEl) {
+          const nextOffsetTop =
+            anchorEl.getBoundingClientRect().top -
+            el.getBoundingClientRect().top;
+          el.scrollTop +=
+            nextOffsetTop - prependAnchorRef.current.anchorOffsetTop;
+        }
+        prependAnchorRef.current = null;
+      } else if (!messagesQuery.isFetchingNextPage) {
+        prependAnchorRef.current = null;
+      }
+    }
+
+    const currentLastMsg = messages[messages.length - 1];
+    const currentLastId = currentLastMsg?.id ?? null;
+    const isNewTail =
+      currentLastId !== null && currentLastId !== lastMessageIdRef.current;
+    const typingJustStarted =
+      Boolean(activeConversation?.isAgentTyping) && !wasAgentTypingRef.current;
+
+    if (shouldForceScrollBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+      shouldForceScrollBottomRef.current = false;
+      isNearBottomRef.current = true;
+      onAtBottomChange?.(true);
+    } else if ((isNewTail || typingJustStarted) && isNearBottomRef.current) {
+      el.scrollTop = el.scrollHeight;
+    }
+
+    lastMessageIdRef.current = currentLastId;
+    wasAgentTypingRef.current = Boolean(activeConversation?.isAgentTyping);
+  }, [
+    messages,
+    activeConversation?.isAgentTyping,
+    messagesQuery.isFetchingNextPage,
+    onAtBottomChange,
+  ]);
+
+  function handleScroll() {
+    const el = scrollContainerRef.current;
+    if (!el) {
+      return;
+    }
+
+    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 80;
+    isNearBottomRef.current = isNearBottom;
+    onAtBottomChange?.(isNearBottom);
+
+    if (isNearBottom && unseenIncomingCount > 0) {
+      onClearUnseenIncoming();
+    }
+
+    if (
+      hasScrolledInitialRef.current &&
+      el.scrollTop <= 120 &&
+      messagesQuery.hasNextPage &&
+      !messagesQuery.isFetchingNextPage
+    ) {
+      triggerLoadOlderMessages();
+    }
+  }
+
+  function jumpToBottom() {
+    const el = scrollContainerRef.current;
+    if (!el) {
       return;
     }
     el.scrollTop = el.scrollHeight;
-    hasScrolledInitialRef.current = true;
-  }, [messages.length]);
+    isNearBottomRef.current = true;
+    onAtBottomChange?.(true);
+    onClearUnseenIncoming();
+  }
 
   function handleAssume() {
+    if (!isOnline) {
+      return;
+    }
     setConflictBanner(null);
     assumeMutation.mutate(
       { conversationId, operator },
@@ -101,6 +289,12 @@ export function ConversationPanel({
             title: "Conversa assumida",
             description: `Você agora responde como ${operator.displayName}.`,
             variant: "success",
+          });
+          onAnnounce(
+            `Conversa assumida por ${operator.displayName}. Campo de mensagem liberado.`,
+          );
+          requestAnimationFrame(() => {
+            composerInputRef.current?.focus();
           });
         },
         onError: (error) => {
@@ -113,25 +307,32 @@ export function ConversationPanel({
             description: message,
             variant: "error",
           });
+          onAnnounce(message);
         },
       },
     );
   }
 
   function handleConfirmRelease() {
+    if (!isOnline) {
+      return;
+    }
     setConflictBanner(null);
     releaseMutation.mutate(
       { conversationId, operatorId: operator.id },
       {
         onSuccess: () => {
+          shouldFocusAssumeAfterReleaseRef.current = true;
           setReleaseDialogOpen(false);
           toast({
             title: "Conversa devolvida para a Analu",
             description: "O agente de IA voltou a responder este paciente.",
             variant: "default",
           });
+          onAnnounce("Conversa devolvida para a Analu.");
         },
         onError: (error) => {
+          shouldFocusAssumeAfterReleaseRef.current = false;
           setReleaseDialogOpen(false);
           const message = getErrorMessage(error);
           if (isHttpError(error) && error.status === 409) {
@@ -142,25 +343,28 @@ export function ConversationPanel({
             description: message,
             variant: "error",
           });
+          onAnnounce(message);
         },
       },
     );
-  }
-
-  function scrollToBottom() {
-    const el = scrollContainerRef.current;
-    if (el) {
-      requestAnimationFrame(() => {
-        el.scrollTop = el.scrollHeight;
-      });
-    }
   }
 
   function handleSend(content: string) {
     const previousDraft = draft;
     onDraftChange("");
     const clientMessageId = createClientMessageId();
-    scrollToBottom();
+    shouldForceScrollBottomRef.current = true;
+
+    if (!isOnline) {
+      onEnqueueOfflineMessage({
+        conversationId,
+        content,
+        operator,
+        clientMessageId,
+      });
+      onAnnounce("Mensagem na fila — aguardando conexão.");
+      return;
+    }
 
     sendMutation.mutate(
       {
@@ -171,7 +375,7 @@ export function ConversationPanel({
       },
       {
         onSuccess: () => {
-          scrollToBottom();
+          onAnnounce("Mensagem enviada.");
         },
         onError: (error) => {
           const message = getErrorMessage(error);
@@ -183,6 +387,7 @@ export function ConversationPanel({
               description: message,
               variant: "error",
             });
+            onAnnounce(message);
             return;
           }
           toast({
@@ -190,6 +395,7 @@ export function ConversationPanel({
             description: "Você pode tentar novamente direto no balão.",
             variant: "error",
           });
+          onAnnounce("Falha ao enviar mensagem. Tente novamente no balão.");
         },
       },
     );
@@ -199,6 +405,17 @@ export function ConversationPanel({
     if (!message.clientMessageId) {
       return;
     }
+    if (!isOnline) {
+      onEnqueueOfflineMessage({
+        conversationId,
+        content: message.content,
+        operator,
+        clientMessageId: message.clientMessageId,
+      });
+      onAnnounce("Mensagem recolocada na fila offline.");
+      return;
+    }
+
     sendMutation.mutate(
       {
         conversationId,
@@ -208,6 +425,9 @@ export function ConversationPanel({
         isRetry: true,
       },
       {
+        onSuccess: () => {
+          onAnnounce("Mensagem reenviada com sucesso.");
+        },
         onError: (error) => {
           const errorMessage = getErrorMessage(error);
           if (isHttpError(error) && error.status === 409) {
@@ -218,9 +438,22 @@ export function ConversationPanel({
             description: errorMessage,
             variant: "error",
           });
+          onAnnounce(errorMessage);
         },
       },
     );
+  }
+
+  function handlePanelKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Escape" || releaseDialogOpen) {
+      return;
+    }
+    event.preventDefault();
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      onBackToList?.();
+    } else {
+      onEscapeToList?.();
+    }
   }
 
   const isOwnedByCurrentOperator =
@@ -237,29 +470,59 @@ export function ConversationPanel({
   return (
     <section
       aria-label="Painel da conversa"
-      className="flex min-w-0 flex-1 flex-col bg-brand-bg"
+      onKeyDown={handlePanelKeyDown}
+      className="relative flex min-w-0 flex-1 flex-col bg-brand-bg"
     >
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-brand-line bg-brand-surface px-4 py-3 sm:px-5">
-        <div className="min-w-0">
-          <h2 className="truncate text-base font-semibold text-brand-dark">
-            {activeConversation?.patientName ?? "Carregando..."}
-          </h2>
-          {activeConversation ? (
-            <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-brand-ink-3">
-              {activeConversation.patientPhone} · {ownershipStatusText}
-            </p>
+      <header className="flex shrink-0 items-center justify-between gap-2 border-b border-brand-line bg-brand-surface px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
+        <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          {onBackToList ? (
+            <button
+              ref={backButtonRef}
+              type="button"
+              onClick={onBackToList}
+              aria-label="Voltar para a lista de conversas"
+              className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg text-brand-dark transition-colors hover:bg-brand-bg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden"
+            >
+              <HugeiconsIcon
+                icon={ArrowLeft01Icon}
+                size={20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
           ) : null}
+
+          <div className="min-w-0">
+            <h2
+              ref={headingRef}
+              tabIndex={-1}
+              className="truncate text-base font-semibold text-brand-dark focus:outline-none"
+            >
+              {activeConversation?.patientName ?? "Carregando..."}
+            </h2>
+            {activeConversation ? (
+              <p className="mt-0.5 truncate font-mono text-xs tabular-nums text-brand-ink-3">
+                {activeConversation.patientPhone} · {ownershipStatusText}
+              </p>
+            ) : null}
+          </div>
         </div>
 
         {activeConversation ? (
           <div className="flex shrink-0 items-center gap-2">
             {activeConversation.ownerType === "agent" ? (
               <button
+                ref={assumeButtonRef}
                 type="button"
                 onClick={handleAssume}
-                disabled={assumeMutation.isPending}
+                disabled={assumeMutation.isPending || !isOnline}
                 aria-busy={assumeMutation.isPending}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-orange-strong px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+                title={
+                  isOnline
+                    ? undefined
+                    : "Reconecte-se para assumir esta conversa"
+                }
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-brand-orange-strong px-3 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9 sm:px-3.5"
               >
                 {assumeMutation.isPending ? <Spinner size={14} /> : null}
                 <span>
@@ -276,14 +539,29 @@ export function ConversationPanel({
                 <AlertDialogPrimitive.Trigger asChild>
                   <button
                     type="button"
-                    className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-brand-line bg-brand-bg px-3.5 py-2 text-xs font-medium text-brand-dark transition-colors hover:bg-brand-bg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+                    disabled={!isOnline}
+                    title={
+                      isOnline
+                        ? undefined
+                        : "Reconecte-se para devolver esta conversa"
+                    }
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-brand-line bg-brand-bg px-3 py-2 text-xs font-medium text-brand-dark transition-colors hover:bg-brand-bg-3 disabled:cursor-not-allowed disabled:opacity-55 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9 sm:px-3.5"
                   >
                     Devolver ao agente
                   </button>
                 </AlertDialogPrimitive.Trigger>
                 <AlertDialogPrimitive.Portal>
                   <AlertDialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/40" />
-                  <AlertDialogPrimitive.Content className="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-brand-line bg-brand-surface p-5 shadow-xl focus:outline-none">
+                  <AlertDialogPrimitive.Content
+                    onCloseAutoFocus={(event) => {
+                      if (shouldFocusAssumeAfterReleaseRef.current) {
+                        event.preventDefault();
+                        shouldFocusAssumeAfterReleaseRef.current = false;
+                        assumeButtonRef.current?.focus();
+                      }
+                    }}
+                    className="fixed top-1/2 left-1/2 z-50 w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-brand-line bg-brand-surface p-5 shadow-xl focus:outline-none"
+                  >
                     <AlertDialogPrimitive.Title className="text-base font-semibold text-brand-dark">
                       Deseja devolver esta conversa para a Analu?
                     </AlertDialogPrimitive.Title>
@@ -311,7 +589,7 @@ export function ConversationPanel({
                             event.preventDefault();
                             handleConfirmRelease();
                           }}
-                          disabled={releaseMutation.isPending}
+                          disabled={releaseMutation.isPending || !isOnline}
                           aria-busy={releaseMutation.isPending}
                           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-dark px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
                         >
@@ -330,17 +608,33 @@ export function ConversationPanel({
         ) : null}
       </header>
 
+      {!isOnline ? (
+        <div
+          role="status"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-brand-error-line bg-brand-error-tint px-4 py-1.5 text-xs font-medium text-brand-error-ink md:hidden"
+        >
+          <span>Offline — reconectando...</span>
+          <button
+            type="button"
+            onClick={toggleSimulatedOffline}
+            className="inline-flex min-h-11 items-center rounded-lg border border-brand-error-line bg-brand-surface px-3 py-1.5 text-xs font-semibold text-brand-error-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-8"
+          >
+            Reconectar
+          </button>
+        </div>
+      ) : null}
+
       {conflictBanner ? (
         <div
           role="alert"
-          className="mx-4 mt-3 flex items-center justify-between gap-3 rounded-lg border border-brand-error-line bg-brand-error-tint px-3.5 py-2.5 text-xs font-medium text-brand-error-ink sm:mx-5"
+          className="mx-4 mt-3 flex items-center justify-between gap-2 rounded-lg border border-brand-error-line bg-brand-error-tint px-3.5 py-2 text-xs font-medium text-brand-error-ink sm:mx-5"
         >
           <span>{conflictBanner}</span>
           <button
             type="button"
             onClick={() => setConflictBanner(null)}
             aria-label="Fechar alerta de conflito"
-            className="inline-flex size-6 shrink-0 items-center justify-center rounded-lg hover:bg-brand-error-line/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-orange"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg hover:bg-brand-error-line/40 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-brand-orange sm:size-6 sm:min-h-0 sm:min-w-0"
           >
             <HugeiconsIcon
               icon={Cancel01Icon}
@@ -354,6 +648,7 @@ export function ConversationPanel({
 
       <div
         ref={scrollContainerRef}
+        onScroll={handleScroll}
         className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6"
       >
         {messagesQuery.isLoading ? (
@@ -371,7 +666,7 @@ export function ConversationPanel({
               onClick={() => {
                 void messagesQuery.refetch();
               }}
-              className="mt-3 inline-flex min-h-8 items-center rounded-lg border border-brand-error-line bg-brand-surface px-3 py-1.5 text-xs font-medium text-brand-error-ink hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+              className="mt-3 inline-flex min-h-11 items-center rounded-lg border border-brand-error-line bg-brand-surface px-3 py-1.5 text-xs font-medium text-brand-error-ink hover:bg-brand-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-8"
             >
               Tentar novamente
             </button>
@@ -382,12 +677,10 @@ export function ConversationPanel({
               <div className="flex justify-center pb-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    void messagesQuery.fetchNextPage();
-                  }}
+                  onClick={triggerLoadOlderMessages}
                   disabled={messagesQuery.isFetchingNextPage}
                   aria-busy={messagesQuery.isFetchingNextPage}
-                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-brand-line bg-brand-surface px-3.5 py-1 text-xs font-medium text-brand-ink-2 transition-colors hover:bg-brand-bg-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-line bg-brand-surface px-3.5 py-1 text-xs font-medium text-brand-ink-2 transition-colors hover:bg-brand-bg-3 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-8"
                 >
                   {messagesQuery.isFetchingNextPage ? (
                     <Spinner size={12} />
@@ -409,7 +702,11 @@ export function ConversationPanel({
                 getLocalDayKey(previousMsg.createdAt) !== currentDayKey;
 
               return (
-                <Fragment key={message.id}>
+                <div
+                  key={message.id}
+                  data-message-id={message.id}
+                  className="contents"
+                >
                   {showDayDivider ? (
                     <div className="my-1 flex justify-center">
                       <span className="rounded-full bg-brand-bg-3 px-3 py-1 text-[11px] font-medium text-brand-ink-3">
@@ -418,7 +715,7 @@ export function ConversationPanel({
                     </div>
                   ) : null}
                   <MessageBubble message={message} onRetry={handleRetryMessage} />
-                </Fragment>
+                </div>
               );
             })}
 
@@ -437,6 +734,20 @@ export function ConversationPanel({
         )}
       </div>
 
+      {unseenIncomingCount > 0 ? (
+        <div className="pointer-events-none absolute inset-x-0 bottom-20 z-10 flex justify-center">
+          <button
+            type="button"
+            onClick={jumpToBottom}
+            className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-urgent-line bg-brand-dark px-4 py-1.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9 sm:px-3.5"
+          >
+            {unseenIncomingCount === 1
+              ? "1 nova mensagem ↓"
+              : `${unseenIncomingCount} novas mensagens ↓`}
+          </button>
+        </div>
+      ) : null}
+
       {activeConversation ? (
         <ChatComposer
           conversation={activeConversation}
@@ -447,6 +758,8 @@ export function ConversationPanel({
           onAssume={handleAssume}
           isAssuming={assumeMutation.isPending}
           isSending={sendMutation.isPending}
+          isOnline={isOnline}
+          inputRef={composerInputRef}
         />
       ) : null}
     </section>
