@@ -1,0 +1,58 @@
+@import "tailwindcss";
+
+:root {
+  --brand-bg: #fafaf7;
+  --brand-surface: #ffffff;
+  --brand-bg-3: #efefed;
+  --brand-line: #e3e2e0;
+  --brand-line-2: #d2d1ce;
+  --brand-dark: #1d1c20;
+  --brand-ink-2: #46454a;
+  --brand-ink-3: #66656a;
+  --brand-orange: #e85d1f;
+  --brand-orange-strong: #c9480f;
+  --brand-orange-soft: #fdefe7;
+  --brand-urgent-line: #f3c9b4;
+  --brand-urgent-ink: #7a2818;
+  --brand-ok: #10843b;
+  --brand-ok-tint: #e6f4ec;
+  --brand-ok-line: #bcdfc8;
+  --brand-ok-ink: #1f4a2c;
+  --brand-error: #dc2626;
+  --brand-error-tint: #fef2f2;
+  --brand-error-line: #fecaca;
+  --brand-error-ink: #991b1b;
+}
+
+@theme inline {
+  --color-brand-bg: var(--brand-bg);
+  --color-brand-surface: var(--brand-surface);
+  --color-brand-bg-3: var(--brand-bg-3);
+  --color-brand-line: var(--brand-line);
+  --color-brand-line-2: var(--brand-line-2);
+  --color-brand-dark: var(--brand-dark);
+  --color-brand-ink-2: var(--brand-ink-2);
+  --color-brand-ink-3: var(--brand-ink-3);
+  --color-brand-orange: var(--brand-orange);
+  --color-brand-orange-strong: var(--brand-orange-strong);
+  --color-brand-orange-soft: var(--brand-orange-soft);
+  --color-brand-urgent-line: var(--brand-urgent-line);
+  --color-brand-urgent-ink: var(--brand-urgent-ink);
+  --color-brand-ok: var(--brand-ok);
+  --color-brand-ok-tint: var(--brand-ok-tint);
+  --color-brand-ok-line: var(--brand-ok-line);
+  --color-brand-ok-ink: var(--brand-ok-ink);
+  --color-brand-error: var(--brand-error);
+  --color-brand-error-tint: var(--brand-error-tint);
+  --color-brand-error-line: var(--brand-error-line);
+  --color-brand-error-ink: var(--brand-error-ink);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+body {
+  background-color: var(--brand-bg);
+  color: var(--brand-dark);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}

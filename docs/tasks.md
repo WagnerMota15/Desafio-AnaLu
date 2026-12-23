@@ -49,48 +49,48 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
 
 ## Fase 2 — Scaffold Next.js, Contratos Compartilhados e API Fake/SSE em TDD (Branch: `feat/fase-2-api-fake-sse`)
 
-- [ ] **T2.1 — Inicializar projeto Next.js App Router + ferramentas de qualidade**
+- [x] **T2.1 — Inicializar projeto Next.js App Router + ferramentas de qualidade**
   - **O que fazer:** criar scaffold Next.js (`src/`, App Router, TypeScript `strict: true`, Tailwind CSS), configurar `Geist` + `Geist Mono`, CSS variables em `src/app/globals.css`, Radix UI, Hugeicons, TanStack Query, `@tanstack/react-virtual`, React Hook Form, Zod, Vitest + Testing Library e Playwright.
   - **Como fazer:** `npx create-next-app@latest` + instalação das dependências homologadas (após autorização de dependências) e scripts `types`, `lint`, `test`, `test:e2e`.
   - **Para que serve:** base limpa com tipagem estrita e verificações automatizadas desde o primeiro commit.
   - **Validação:** `npm run types && npm run lint && npm run build` passando.
   - **Commit sugerido:** `chore: initialize nextjs app with strict ts, tailwind tokens and test tooling`
 
-- [ ] **T2.2 — Travar contratos compartilhados (`src/contracts/`)**
+- [x] **T2.2 — Travar contratos compartilhados (`src/contracts/`)**
   - **O que fazer:** criar schemas Zod e tipos TS para `Operator`, `Conversation`, `Message` (`senderType: "patient" | "agent" | "team"`, `status: "queued" | "sending" | "sent" | "failed"`), envelopes `{ data, meta }` / `{ error: { code, message, details } }`, paginação cursor (`before`, `nextCursor`, `hasMore`) e eventos SSE (`eventSeq`, `message:new`, `agent:typing`, `conversation:updated`).
   - **Como fazer:** consultar `.agents/skills/api-contracts-typing/SKILL.md`; exportar schemas e tipos inferidos (`z.infer`) em `src/contracts/inbox.ts`.
   - **Para que serve:** implementar **tipos compartilhados ponta a ponta** entre API fake e painel sem duplicação.
   - **Validação:** `npm run types` sem erros.
   - **Commit sugerido:** `feat(contracts): define shared zod schemas for inbox api and sse events`
 
-- [ ] **T2.3 — Criar gerador de seed fictício LGPD (500 conversas)**
+- [x] **T2.3 — Criar gerador de seed fictício LGPD (500 conversas)**
   - **O que fazer:** implementar `src/server/seed.ts` gerando 500 conversas fictícias de clínica (nomes, telefones `(79) 90000-XXXX` e diálogos realistas de agendamento/confirmação/dúvidas), com as primeiras conversas contendo **90–120 mensagens** distribuídas em vários dias (_Hoje_, _Ontem_, datas anteriores).
   - **Como fazer:** usar gerador determinístico (seed fixa) para facilitar testes reproduzíveis; zero dados reais.
   - **Para que serve:** validar performance com 500 conversas, separadores de dia e paginação do histórico para cima (Hard Core 1).
   - **Validação:** teste unitário garantindo 500 conversas únicas, ordenação decrescente e ausência de campos vazios.
   - **Commit sugerido:** `feat(api-fake): add deterministic lgpd-safe seed with 500 clinic conversations`
 
-- [ ] **T2.4 — Implementar serviço de domínio da API fake em TDD (`src/server/inbox-service.ts`)**
+- [x] **T2.4 — Implementar serviço de domínio da API fake em TDD (`src/server/inbox-service.ts`)**
   - **O que fazer:** implementar listagem com filtro (`all | team | agent`) e busca (`q` por nome/telefone), leitura paginada por cursor (`before`, `limit`), marcação de leitura (`markAsRead`), `assumeConversation` (lock `409 Conflict` se já assumida por outro atendente), `releaseConversation` e `sendMessage` (validação de posse, idempotência por `clientMessageId`, ~15% de falha `503` com override por flag/header).
   - **Como fazer:** aplicar ciclo **Red → Green → Refactor** (`.agents/skills/testing-and-qa/SKILL.md`) com exceções de domínio tipadas (`.agents/skills/software-architecture/SKILL.md`).
   - **Para que serve:** isolar toda regra de negócio em módulo testável sem depender de HTTP, garantindo concorrência autoritativa e idempotência.
   - **Validação:** `npm test` cobrindo todos os casos de borda (`409`, idempotência no retry, ordenação por `lastMessageAt`, cursor `before`).
   - **Commit sugerido:** `feat(domain): implement inbox service with concurrency lock and idempotent send via tdd`
 
-- [ ] **T2.5 — Criar event bus SSE com buffer `eventSeq` e simulador periódico**
+- [x] **T2.5 — Criar event bus SSE com buffer `eventSeq` e simulador periódico**
   - **O que fazer:** implementar `src/server/event-bus.ts` com contador monotônico `eventSeq`, histórico circular de eventos recentes (para _catch-up_ via `Last-Event-ID` / `/api/events/sync`) e simulador que periodicamente gera mensagens de pacientes e ciclos `agent:typing` → resposta do agente em conversas sob posse do agente.
   - **Como fazer:** usar `globalThis` singleton seguro para HMR do Next.js em dev, evitando múltiplos timers duplicados.
   - **Para que serve:** viabilizar tempo real sem reload, indicador _"o agente está digitando..."_ e recuperação sem perdas após queda (Hard Core 2).
   - **Validação:** testes unitários de publicação, buffer de `eventSeq` e `getEventsAfter(seq)`.
   - **Commit sugerido:** `feat(sse): add in-memory event bus with sequence buffer and clinic traffic simulator`
 
-- [ ] **T2.6 — Expor Route Handlers REST e stream SSE (`src/app/api/**`)\*\*
+- [x] **T2.6 — Expor Route Handlers REST e stream SSE (`src/app/api/**`)**
   - **O que fazer:** criar `GET /api/conversations`, `GET /api/conversations/[id]/messages`, `POST /api/conversations/[id]/read`, `POST /api/conversations/[id]/assume`, `POST /api/conversations/[id]/release`, `POST /api/conversations/[id]/messages`, `GET /api/events` (SSE com `id: <seq>` e `Last-Event-ID`) e `GET /api/events/sync`.
   - **Como fazer:** Route Handlers finos validando entrada com Zod e mapeando exceções de domínio para HTTP (`200`, `400`, `404`, `409`, `503`).
   - **Para que serve:** expor HTTP real e SSE nativo para o frontend e testes.
   - **Validação:** testes de integração chamando os handlers/rotas verificando status e envelopes.
   - **Commit sugerido:** `feat(api): expose rest route handlers and sse stream with catch-up endpoint`
-- [ ] **Fechamento da Fase 2:** rodar `npm run types && npm run lint && npm test`, revisar o módulo e fazer merge da branch `feat/fase-2-api-fake-sse` na `main`.
+- [x] **Fechamento da Fase 2:** rodar `npm run types && npm run lint && npm test`, revisar o módulo e fazer merge da branch `feat/fase-2-api-fake-sse` na `main`.
 
 ---
 
