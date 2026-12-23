@@ -96,41 +96,41 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
 
 ## Fase 3A — Cliente HTTP, UI do Inbox Core e Bônus Principais (Branch: `feat/fase-3a-inbox-core`)
 
-- [ ] **T3.1 — Cliente HTTP (`fetch` + Zod), TanStack Query Provider, Radix Toast e Spinner**
+- [x] **T3.1 — Cliente HTTP (`fetch` + Zod), TanStack Query Provider, Radix Toast e Spinner**
   - **O que fazer:** criar `src/lib/api-client.ts`, `src/lib/http-error.ts`, `src/components/providers/query-provider.tsx`, `src/components/ui/toaster.tsx` (Radix Toast único global) e `src/components/ui/spinner.tsx` (Hugeicons).
   - **Como fazer:** seguir overrides do `AGENTS.md` (`fetch` nativo em vez de `axios`, Radix Toast em vez de `react-toastify`).
   - **Para que serve:** base de comunicação tipada, tratamento uniforme de erros (`409`, `503`, offline) e feedback acessível.
   - **Validação:** `npm run types && npm run lint`.
   - **Commit sugerido:** `feat(ui-core): add typed fetch client, query provider, radix toaster and spinner`
 
-- [ ] **T3.2 — Identidade do atendente (`sessionStorage`) e cabeçalho da clínica**
+- [x] **T3.2 — Identidade do atendente (`sessionStorage`) e cabeçalho da clínica**
   - **O que fazer:** criar hook/store de operador da aba (`Carla — Recepção` / `Marcos — Atendimento`) persistido em `sessionStorage` + cabeçalho com seletor discreto de atendente e **indicador interativo de conexão** (`Conectado` / `Offline — reconectando...`).
   - **Como fazer:** usar Radix `Tooltip` / `Select` ou botão acessível para alternar atendente e simular queda/retorno de rede em 1 clique (além de ouvir eventos `online`/`offline` do browser).
   - **Para que serve:** permitir testar concorrência `409` em 1 ou 2 abas e testar resiliência offline (Hard Core 2).
   - **Validação:** alternar atendente mantém operador distinto por aba no `sessionStorage`.
   - **Commit sugerido:** `feat(header): add per-tab operator selector and interactive connection status badge`
 
-- [ ] **T3.3 — Lista virtualizada (500 conversas), Abas Radix e Busca debounced**
+- [x] **T3.3 — Lista virtualizada (500 conversas), Abas Radix e Busca debounced**
   - **O que fazer:** implementar painel esquerdo com Radix `Tabs` (**Todas**, **Com a equipe**, **Com o agente**), campo de busca (debounce ~400ms, botão limpar `"X"` devolvendo foco, `Enter` imediato, cancelamento via `AbortSignal` e empty state citando o termo) e lista virtualizada com `@tanstack/react-virtual`.
   - **Como fazer:** seguir `frontend-ui-standards` (seção 5) e `stack-react-ts-tailwind`; exibir nome, preview da última mensagem, horário `tabular-nums`, badge de não lidas e indicador de posse.
   - **Para que serve:** fluidez total em 500 conversas + entregáveis de filtro/ordenação + bônus de busca.
   - **Validação:** renderização fluida com 500 itens e filtros funcionais.
   - **Commit sugerido:** `feat(inbox-list): add virtualized 500-item conversation list, radix tabs and debounced search`
 
-- [ ] **T3.4 — Painel de conversa aberta, posse (`Assumir` / `Devolver`), balões e separadores de dia**
+- [x] **T3.4 — Painel de conversa aberta, posse (`Assumir` / `Devolver`), balões e separadores de dia**
   - **O que fazer:** implementar cabeçalho da conversa com botões **Assumir conversa** / **Devolver ao agente**, tratamento explícito de conflito `409` (exibindo quem assumiu e sincronizando cache), balões distintos (paciente / agente Analu / equipe), separadores de dia (`Hoje`, `Ontem`, `12 de março`) e indicador `"Analu está digitando..."`.
   - **Como fazer:** formatar datas em `pt-BR` preservando UTC no tráfego da API; aplicar tokens de `docs/design-tokens.md`.
   - **Para que serve:** fluxo central de atendimento + bônus de separadores e indicador de digitação.
   - **Validação:** assumir libera composer; devolver bloqueia; conflito `409` exibe alerta claro sem quebrar estado.
   - **Commit sugerido:** `feat(chat-view): implement conversation header, ownership actions, message bubbles and day dividers`
 
-- [ ] **T3.5 — Composer, modo somente leitura, rascunho por conversa e envio otimista + retry**
+- [x] **T3.5 — Composer, modo somente leitura, rascunho por conversa e envio otimista + retry**
   - **O que fazer:** implementar composer com React Hook Form + Zod, bloqueado enquanto com o agente (ou outro atendente), mapa de rascunhos por `conversationId` preservado ao trocar de conversa, e mutação otimista (`sending` → `sent` / `failed — tentar novamente`) com `clientMessageId` estável no retry.
   - **Como fazer:** `Enter` envia (com `Shift+Enter` para quebra de linha), spinner inline no envio e preservação do texto em erro.
   - **Para que serve:** entregável crítico de envio otimista sem duplicação + bônus de rascunho por conversa.
   - **Validação:** envio aparece instantaneamente; falha exibe retry; retry não duplica mensagem.
   - **Commit sugerido:** `feat(composer): add read-only lock, per-conversation drafts and idempotent optimistic send`
-- [ ] **Fechamento da Fase 3A:** rodar `npm run types && npm run lint && npm test`, revisar UI/fluxos básicos e fazer merge da branch `feat/fase-3a-inbox-core` na `main`.
+- [x] **Fechamento da Fase 3A:** rodar `npm run types && npm run lint && npm test`, revisar UI/fluxos básicos e fazer merge da branch `feat/fase-3a-inbox-core` na `main`.
 
 ---
 
