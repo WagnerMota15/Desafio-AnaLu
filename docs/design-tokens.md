@@ -8,6 +8,10 @@ Tokens de cor, tipografia, anatomia de componentes e matriz de estados extraído
 
 - **Personalidade:** painel clínico limpo, acolhedor e objetivo — fundo off-white quente (`#FAFAF7`), cartões brancos (`#FFFFFF`), texto em preto suave/grafite (`#1D1C20`) e destaques no laranja da marca (`#E85D1F`).
 - **Sombras com moderação:** reservar sombra apenas para elementos flutuantes (toast, modal, popover, botão *"Nova mensagem ↓"*). Separar lista, cabeçalho e painel de chat por bordas finas (`1px solid --brand-line`) e contraste de superfície.
+- **Escala de arredondamento (`border-radius`):** adotar raios contidos para evitar visual genérico:
+  - **Cards, itens da lista, inputs, composers, botões, toasts, dropdowns e botão voltar mobile:** `8px` (`rounded-lg`).
+  - **Balões de mensagem:** `10px` (`rounded-[10px]`) com canto de origem em `2px` (`rounded-tl-[2px]` para paciente; `rounded-tr-[2px]` para agente e equipe).
+  - **Badges de status, chips de posse, separadores de dia e contadores:** `9999px` (`rounded-full`).
 
 ---
 
@@ -56,11 +60,11 @@ Tokens de cor, tipografia, anatomia de componentes e matriz de estados extraído
 ## 4. Anatomia dos 3 Balões de Mensagem
 
 1. **Paciente (Esquerda):**
-   - Fundo `--brand-surface` (`#FFFFFF`), borda `1px solid var(--brand-line)`, texto `--brand-dark`, canto superior esquerdo reto (`rounded-2xl rounded-tl-sm`).
+   - Fundo `--brand-surface` (`#FFFFFF`), borda `1px solid var(--brand-line)`, texto `--brand-dark`, canto superior esquerdo quase reto (`rounded-[10px] rounded-tl-[2px]`).
 2. **Agente Analu — IA (Direita):**
-   - Fundo `--brand-orange-soft` (`#FDEFE7`), borda `1px solid var(--brand-urgent-line)`, selo superior *"Analu · IA"* em `--brand-urgent-ink`, texto `--brand-dark`, canto superior direito reto (`rounded-2xl rounded-tr-sm`).
+   - Fundo `--brand-orange-soft` (`#FDEFE7`), borda `1px solid var(--brand-urgent-line)`, selo superior *"Analu · IA"* em `--brand-urgent-ink`, texto `--brand-dark`, canto superior direito quase reto (`rounded-[10px] rounded-tr-[2px]`).
 3. **Equipe Humana (Direita):**
-   - Fundo `--brand-dark` (`#1D1C20`), texto `#FFFFFF`, cabeçalho discreto com o nome do atendente (ex.: *"Carla"*) e metadados em `#D2D1CE`, canto superior direito reto (`rounded-2xl rounded-tr-sm`).
+   - Fundo `--brand-dark` (`#1D1C20`), texto `#FFFFFF`, cabeçalho discreto com o nome do atendente (ex.: *"Carla"*) e metadados em `#D2D1CE`, canto superior direito quase reto (`rounded-[10px] rounded-tr-[2px]`).
    - **Estados de envio (otimista):**
      - `queued` (offline): *"Na fila (offline)"*
      - `sending`: *"Enviando..."* + spinner inline
@@ -82,7 +86,7 @@ Tokens de cor, tipografia, anatomia de componentes e matriz de estados extraído
 4. **Conflito `409 Conflict`:** toast/alerta acessível explicando quem assumiu a conversa simultaneamente e sincronizando o estado local com o servidor.
 5. **Falha de envio + Retry:** mensagem preservada no chat com estado `failed` e botão *"Tentar novamente"* (idempotente).
 6. **Offline / Reconectando:** badge no cabeçalho em `--brand-error-tint`/`--brand-error-ink` (*"Offline — mensagens ficam na fila"*), mantendo possibilidade de enfileirar envio.
-7. **Mobile (`375px–390px`):** lista ocupa `100%` da largura; ao selecionar conversa, transiciona para a tela da conversa com botão voltar (`>= 44×44px`).
+7. **Mobile (`375px–390px`):** lista ocupa `100%` da largura; ao selecionar conversa, transiciona para a tela da conversa com botão voltar (`44×44px`, `rounded-lg`). No estado padrão, exibe a seta `←`; quando houver outras conversas sob posse da equipe (`ownerType === "team"`) com mensagens não lidas (excluindo a conversa aberta), o número dessa contagem substitui a seta dentro do mesmo botão com fundo `--brand-orange-strong` (`#C9480F`) e texto branco em `Geist Mono`, mantendo exatamente a mesma função de voltar para a lista.
 
 ---
 
