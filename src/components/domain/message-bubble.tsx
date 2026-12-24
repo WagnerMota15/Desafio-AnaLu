@@ -100,7 +100,7 @@ export function MessageBubble({
             )}
           </div>
         ) : (
-          <p className="mt-1.5 font-mono text-[11px] font-medium tabular-nums text-brand-line-2">
+          <p className="mt-1.5 font-mono text-[11px] font-medium tabular-nums text-brand-team-bubble-meta">
             Enviada · {timeLabel}
           </p>
         )}

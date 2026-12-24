@@ -666,7 +666,7 @@ export function ConversationPanel({
                           }}
                           disabled={releaseMutation.isPending || !isOnline}
                           aria-busy={releaseMutation.isPending}
-                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-dark px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+                          className="inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-brand-team-bubble px-3.5 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
                         >
                           {releaseMutation.isPending ? (
                             <Spinner size={14} />
@@ -863,7 +863,7 @@ export function ConversationPanel({
           <button
             type="button"
             onClick={jumpToBottom}
-            className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-urgent-line bg-brand-dark px-4 py-1.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9 sm:px-3.5"
+            className="pointer-events-auto inline-flex min-h-11 items-center gap-1.5 rounded-full border border-brand-urgent-line bg-brand-team-bubble px-4 py-1.5 text-xs font-semibold text-white shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9 sm:px-3.5"
           >
             {unseenIncomingCount === 1
               ? "1 nova mensagem ↓"
