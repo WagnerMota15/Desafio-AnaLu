@@ -3,20 +3,25 @@
 import {
   ArrowDown01Icon,
   ArrowLeft01Icon,
+  Moon02Icon,
+  Sun03Icon,
   Tick02Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as SelectPrimitive from "@radix-ui/react-select";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { useCallback, useEffect } from "react";
 import {
   useConnectionStatus,
   useOperator,
 } from "@/components/providers/inbox-session-provider";
+import { useTheme } from "@/components/providers/theme-provider";
 import { useToast } from "@/components/ui/toaster";
 
 export function ClinicHeader() {
   const { operator, setOperatorById, operators } = useOperator();
   const { isOnline, toggleSimulatedOffline } = useConnectionStatus();
+  const { theme, toggleTheme } = useTheme();
   const { toast } = useToast();
 
   function handleOperatorChange(nextId: string) {
@@ -31,13 +36,24 @@ export function ClinicHeader() {
     }
   }
 
-  function handleBackToMainPanel() {
+  const handleBackToMainPanel = useCallback(() => {
     toast({
       title: "Painel principal da clínica",
       description: "Este protótipo foca no módulo de Inbox de Conversas.",
       variant: "default",
     });
-  }
+  }, [toast]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        handleBackToMainPanel();
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [handleBackToMainPanel]);
 
   return (
     <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-brand-line bg-brand-surface px-4 sm:px-5">
@@ -64,7 +80,7 @@ export function ClinicHeader() {
               sideOffset={6}
               className="z-50 rounded-lg border border-brand-line bg-brand-dark px-2.5 py-1.5 text-xs text-brand-surface shadow-md"
             >
-              Voltar para o painel principal
+              Voltar para o painel principal (Alt+P)
               <TooltipPrimitive.Arrow className="fill-brand-dark" />
             </TooltipPrimitive.Content>
           </TooltipPrimitive.Portal>
@@ -189,6 +205,37 @@ export function ClinicHeader() {
             </SelectPrimitive.Content>
           </SelectPrimitive.Portal>
         </SelectPrimitive.Root>
+
+        <TooltipPrimitive.Root>
+          <TooltipPrimitive.Trigger asChild>
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={
+                theme === "dark"
+                  ? "Alternar para modo claro"
+                  : "Alternar para modo escuro"
+              }
+              className="inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-brand-line bg-brand-bg text-brand-dark transition-colors hover:bg-brand-bg-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange"
+            >
+              <HugeiconsIcon
+                icon={theme === "dark" ? Sun03Icon : Moon02Icon}
+                size={15}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
+            </button>
+          </TooltipPrimitive.Trigger>
+          <TooltipPrimitive.Portal>
+            <TooltipPrimitive.Content
+              sideOffset={6}
+              className="z-50 rounded-lg border border-brand-line bg-brand-dark px-2.5 py-1.5 text-xs text-brand-surface shadow-md"
+            >
+              {theme === "dark" ? "Modo claro" : "Modo escuro"}
+              <TooltipPrimitive.Arrow className="fill-brand-dark" />
+            </TooltipPrimitive.Content>
+          </TooltipPrimitive.Portal>
+        </TooltipPrimitive.Root>
       </div>
     </header>
   );

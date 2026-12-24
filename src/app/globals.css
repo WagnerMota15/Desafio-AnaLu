@@ -22,6 +22,36 @@
   --brand-error-tint: #fef2f2;
   --brand-error-line: #fecaca;
   --brand-error-ink: #991b1b;
+  --brand-patient-bubble: #ffffff;
+  --brand-team-bubble: #1d1c20;
+  --brand-team-bubble-meta: #d2d1ce;
+}
+
+.dark {
+  --brand-bg: #141317;
+  --brand-surface: #1d1c20;
+  --brand-bg-3: #2a2930;
+  --brand-line: #2e2d33;
+  --brand-line-2: #3e3d45;
+  --brand-dark: #fafaf7;
+  --brand-ink-2: #c4c3c8;
+  --brand-ink-3: #919096;
+  --brand-orange: #e85d1f;
+  --brand-orange-strong: #c9480f;
+  --brand-orange-soft: #331d15;
+  --brand-urgent-line: #6b321c;
+  --brand-urgent-ink: #f6ad8d;
+  --brand-ok: #34d399;
+  --brand-ok-tint: #142e20;
+  --brand-ok-line: #245338;
+  --brand-ok-ink: #7ae0a3;
+  --brand-error: #ef4444;
+  --brand-error-tint: #351618;
+  --brand-error-line: #7f1d1d;
+  --brand-error-ink: #fca5a5;
+  --brand-patient-bubble: #242329;
+  --brand-team-bubble: #c9480f;
+  --brand-team-bubble-meta: #fdeee7;
 }
 
 @theme inline {
@@ -46,6 +76,9 @@
   --color-brand-error-tint: var(--brand-error-tint);
   --color-brand-error-line: var(--brand-error-line);
   --color-brand-error-ink: var(--brand-error-ink);
+  --color-brand-patient-bubble: var(--brand-patient-bubble);
+  --color-brand-team-bubble: var(--brand-team-bubble);
+  --color-brand-team-bubble-meta: var(--brand-team-bubble-meta);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }

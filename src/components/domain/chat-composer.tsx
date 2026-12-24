@@ -94,7 +94,24 @@ export function ChatComposer({
   });
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
+    if (event.key !== "Enter") {
+      return;
+    }
+
+    if (event.ctrlKey || event.metaKey) {
+      event.preventDefault();
+      const target = event.currentTarget;
+      const start = target.selectionStart ?? draft.length;
+      const end = target.selectionEnd ?? draft.length;
+      const nextValue = `${draft.slice(0, start)}\n${draft.slice(end)}`;
+      onDraftChange(nextValue);
+      requestAnimationFrame(() => {
+        target.setSelectionRange(start + 1, start + 1);
+      });
+      return;
+    }
+
+    if (!event.shiftKey) {
       event.preventDefault();
       void submitForm();
     }
@@ -131,7 +148,7 @@ export function ChatComposer({
           type="submit"
           disabled={!canSend}
           aria-busy={isSending}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-brand-dark px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9"
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg bg-brand-team-bubble px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange sm:min-h-9"
         >
           {isSending ? <Spinner size={14} /> : null}
           <span>Enviar</span>

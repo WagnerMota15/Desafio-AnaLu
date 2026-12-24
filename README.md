@@ -35,7 +35,7 @@ Painel web para a equipe de uma clínica acompanhar atendimentos automatizados n
 
 ## Identidade Visual, Protótipo e Cores
 
-O layout e os componentes foram desenhados primeiro no [protótipo do Figma](https://www.figma.com/design/xyoM6BEWiJ18Mryy2aS75E) tomando como referência visual a **home page da Analu (`analu.app`)**, buscando transmitir um ambiente clínico acolhedor, limpo e objetivo — sem excesso de sombras, utilizando bordas finas (`1px`) e contraste de superfícies.
+Antes da implementação do código, o layout, os componentes e a matriz de estados (Loading, Empty, Somente Leitura, Conflito `409`, Falha + Retry, Offline e Mobile) foram estruturados no [protótipo do Figma](https://www.figma.com/design/xyoM6BEWiJ18Mryy2aS75E) — construído via integração **Figma MCP** — tendo como referência visual a **home page da Analu (`analu.app`)**. A direção visual busca um ambiente clínico acolhedor, limpo e objetivo, usando bordas finas (`1px`) e contraste de superfícies em vez de excesso de sombras.
 
 ### Paleta de Cores Escolhida (`src/app/globals.css` / `docs/design-tokens.md`)
 
@@ -93,7 +93,22 @@ npm run test:e2e
 ```
 
 > **Dica para testar concorrência e offline manualmente:**  
-> No cabeçalho da aplicação há um **seletor de atendente** (persistido por aba em `sessionStorage`, ex.: `Carla — Recepção` / `Marcos — Atendimento`) e um **indicador interativo de conexão** (`Conectado` / `Offline — reconectando...`) que permite simular queda e retorno de rede em 1 clique.
+> No cabeçalho da aplicação há um **seletor de atendente** (persistido por aba em `sessionStorage`, ex.: `Carla — Recepção` / `Marcos — Atendimento`) e um **indicador interativo de conexão** (`Conectado` / `Offline — reconectando...`) que permite simular queda e retorno de rede em 1 clique.  
+> Há também um [Manual de Teste com Prints (PDF)](docs/manual-teste-analu-inbox.pdf) passo a passo.
+
+### O que as Suítes de Teste e o QA Final Cobrem
+
+- **Unitários e Integração (`npm test` — Vitest + React Testing Library):**
+  - Regras de domínio da API fake (seed determinístico LGPD de 500 conversas, ordenação por `lastMessageAt`, paginação por cursor `before`, lock `409 Conflict`, idempotência por `clientMessageId`, buffer `eventSeq` e `/api/events/sync`).
+  - Fluxos de UI e hooks: `assumir → enviar (sucesso e falha 503 + retry) → devolver`, preservação de rascunho por conversa, filtros por abas/busca e drenagem da fila offline.
+- **End-to-End (`npm run test:e2e` — Playwright em Desktop `1280×800` e Mobile `390×844`):**
+  - **Fluxo principal + Retry determinístico:** `assumir → enviar → falha simulada (header de teste) + tentar novamente sem duplicar → devolver`.
+  - **Concorrência `409 Conflict`:** disputa simultânea entre duas abas/operadores com sincronização imediata de posse.
+  - **Tempo real (SSE):** *bump* e incremento de não lidas em conversa fechada + auto-scroll condicional em conversa aberta.
+  - **Hard Core 1 (Paginação reversa):** carregamento de mensagens antigas para cima validando que o elemento-âncora permanece na mesma posição visual (sem pulo de scroll).
+  - **Hard Core 2 (Resiliência offline):** simulação de queda, envio enfileirado (`queued`), recebimento no servidor durante a queda e reconexão com *catch-up* sem perda nem duplicação.
+  - **Mobile (`390×844`):** navegação lista ↔ conversa, botão voltar (`>= 44×44px`) e ausência de overflow horizontal.
+- **QA Final Interativo:** além dos testes automatizados, o projeto passou por **QA interativo real no navegador em contexto limpo** (Desktop e Mobile), simulando uso real em estados de borda (duplo clique, busca vazia, offline, conflito `409`) e validando navegação por teclado, gerenciamento de foco e anúncios em `aria-live="polite"`.
 
 ---
 

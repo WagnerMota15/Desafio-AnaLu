@@ -22,7 +22,7 @@ export function MessageBubble({
       <div className="flex justify-start">
         <article
           aria-label={`Mensagem do paciente às ${timeLabel}`}
-          className="max-w-[85%] rounded-[10px] rounded-tl-[2px] border border-brand-line bg-brand-surface px-3.5 py-2.5 text-brand-dark sm:max-w-[70%]"
+          className="max-w-[85%] rounded-[10px] rounded-tl-[2px] border border-brand-line bg-brand-patient-bubble px-3.5 py-2.5 text-brand-dark sm:max-w-[70%]"
         >
           <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
             {message.content}
@@ -62,11 +62,11 @@ export function MessageBubble({
     <div className="flex justify-end">
       <article
         aria-label={`Mensagem de ${message.senderName} (${message.status})`}
-        className={`max-w-[85%] rounded-[10px] rounded-tr-[2px] bg-brand-dark px-3.5 py-2.5 text-white sm:max-w-[70%] ${
+        className={`max-w-[85%] rounded-[10px] rounded-tr-[2px] bg-brand-team-bubble px-3.5 py-2.5 text-white sm:max-w-[70%] ${
           isFailed ? "border-2 border-brand-error" : ""
         }`}
       >
-        <p className="text-xs font-medium text-brand-line-2">
+        <p className="text-xs font-medium text-brand-team-bubble-meta">
           {message.senderName} · Equipe
         </p>
         <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed">
@@ -74,11 +74,11 @@ export function MessageBubble({
         </p>
 
         {message.status === "queued" ? (
-          <p className="mt-1.5 font-mono text-[11px] font-medium text-brand-line-2">
+          <p className="mt-1.5 font-mono text-[11px] font-medium text-brand-team-bubble-meta">
             Na fila (offline)
           </p>
         ) : message.status === "sending" ? (
-          <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-brand-line-2">
+          <p className="mt-1.5 inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-brand-team-bubble-meta">
             <Spinner size={12} />
             <span>Enviando...</span>
           </p>
