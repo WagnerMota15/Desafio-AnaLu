@@ -36,6 +36,8 @@ function makeTeamConversation(id = "conv-1"): Conversation {
     lastMessageAt: "2026-12-23T12:00:00.000Z",
     lastMessageSender: "patient",
     isAgentTyping: false,
+    needsHumanAttention: false,
+    handoffReason: null,
   };
 }
 

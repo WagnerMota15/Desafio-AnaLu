@@ -81,6 +81,8 @@ export const conversationSchema = z.object({
   lastMessageAt: isoDateTimeSchema,
   lastMessageSender: messageSenderTypeSchema,
   isAgentTyping: z.boolean(),
+  needsHumanAttention: z.boolean().default(false),
+  handoffReason: z.string().nullable().default(null),
 });
 
 export const messageSchema = z.object({

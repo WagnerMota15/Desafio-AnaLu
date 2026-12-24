@@ -1,5 +1,7 @@
 "use client";
 
+import { Alert02Icon } from "@hugeicons/core-free-icons";
+import { HugeiconsIcon } from "@hugeicons/react";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useEffect, useRef, type KeyboardEvent } from "react";
@@ -355,16 +357,27 @@ export function ConversationList({
                         ) : null}
                       </div>
 
-                      <div className="flex items-center">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <span
-                          className={`inline-flex rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                          className={`inline-flex rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                             conv.ownerType === "team"
-                              ? "bg-brand-bg-3 text-brand-ink-2"
-                              : "bg-brand-bg text-brand-ink-2"
+                              ? "border-brand-ok-line bg-brand-ok-tint text-brand-ok-ink"
+                              : "border-brand-urgent-line bg-brand-orange-soft text-brand-urgent-ink"
                           }`}
                         >
                           {ownershipLabel}
                         </span>
+                        {conv.needsHumanAttention && conv.ownerType === "agent" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-brand-error-line bg-brand-error-tint px-2 py-0.5 text-[10px] font-semibold text-brand-error-ink">
+                            <HugeiconsIcon
+                              icon={Alert02Icon}
+                              size={11}
+                              strokeWidth={2}
+                              aria-hidden="true"
+                            />
+                            <span>Precisa de humano</span>
+                          </span>
+                        ) : null}
                       </div>
                     </button>
                   </div>

@@ -258,6 +258,8 @@ export class InboxService {
       payload.operatorName,
     );
     conversation.isAgentTyping = false;
+    conversation.needsHumanAttention = false;
+    conversation.handoffReason = null;
 
     return cloneConversation(conversation);
   }
@@ -370,7 +372,12 @@ export class InboxService {
 
   receiveSimulatedMessage(
     conversationId: string,
-    payload: { senderType: "patient" | "agent"; content: string },
+    payload: {
+      senderType: "patient" | "agent";
+      content: string;
+      needsHumanAttention?: boolean;
+      handoffReason?: string | null;
+    },
   ): { message: Message; conversation: Conversation } {
     const conversation = this.getConversationOrThrow(conversationId);
     const createdAt = this.now().toISOString();
@@ -398,6 +405,15 @@ export class InboxService {
       conversation.unreadCount += 1;
     } else {
       conversation.isAgentTyping = false;
+    }
+
+    if (
+      conversation.ownerType === "agent" &&
+      payload.needsHumanAttention === true
+    ) {
+      conversation.needsHumanAttention = true;
+      conversation.handoffReason =
+        payload.handoffReason ?? "Analu solicitou apoio da equipe";
     }
 
     return {
