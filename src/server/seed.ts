@@ -259,6 +259,16 @@ export function createInitialSeed(now: Date = new Date()): SeedDataset {
         ? 1 + Math.floor(rand() * 5)
         : 0;
 
+    const needsHumanAttention = !isTeamOwned && (i === 0 || i === 2 || i === 7);
+    const handoffReasons = [
+      "Paciente solicitou falar com um atendente",
+      "Assunto clínico sensível — confirmar com a equipe",
+      "Analu solicitou apoio da recepção",
+    ] as const;
+    const handoffReason = needsHumanAttention
+      ? handoffReasons[i % handoffReasons.length] ?? null
+      : null;
+
     conversations.push({
       id,
       patientName,
@@ -270,6 +280,8 @@ export function createInitialSeed(now: Date = new Date()): SeedDataset {
       lastMessageAt: lastMessage.createdAt,
       lastMessageSender: lastMessage.senderType,
       isAgentTyping: false,
+      needsHumanAttention,
+      handoffReason,
     });
 
     messagesByConversationId.set(id, messages);

@@ -127,6 +127,9 @@ const SIMULATED_AGENT_REPLIES = [
   "Seu atendimento está confirmado! Nossa equipe já foi avisada.",
 ] as const;
 
+const SIMULATED_HANDOFF_REPLY =
+  "Entendi! Este assunto precisa de validação humana. Já sinalizei nossa equipe para assumir seu atendimento.";
+
 export interface SimulatorOptions {
   service: InboxService;
   bus: InboxEventBus;
@@ -248,10 +251,12 @@ export class ClinicTrafficSimulator {
         return;
       }
 
-      const agentContent =
-        SIMULATED_AGENT_REPLIES[
-          Math.floor(this.random() * SIMULATED_AGENT_REPLIES.length)
-        ];
+      const shouldRequestHuman = this.random() < 0.2;
+      const agentContent = shouldRequestHuman
+        ? SIMULATED_HANDOFF_REPLY
+        : SIMULATED_AGENT_REPLIES[
+            Math.floor(this.random() * SIMULATED_AGENT_REPLIES.length)
+          ];
       if (!agentContent) {
         return;
       }
@@ -259,6 +264,12 @@ export class ClinicTrafficSimulator {
       const agentReply = this.service.receiveSimulatedMessage(target.id, {
         senderType: "agent",
         content: agentContent,
+        ...(shouldRequestHuman
+          ? {
+              needsHumanAttention: true,
+              handoffReason: "Analu sinalizou necessidade de atendimento humano",
+            }
+          : {}),
       });
 
       this.bus.publish({

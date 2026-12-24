@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  Alert02Icon,
   ArrowLeft01Icon,
   Cancel01Icon,
   Message01Icon,
@@ -695,6 +696,26 @@ export function ConversationPanel({
           >
             Reconectar
           </button>
+        </div>
+      ) : null}
+
+      {activeConversation?.needsHumanAttention &&
+      activeConversation.ownerType === "agent" ? (
+        <div
+          role="status"
+          className="mx-4 mt-3 flex items-center gap-2 rounded-lg border border-brand-error-line bg-brand-error-tint px-3.5 py-2 text-xs font-medium text-brand-error-ink sm:mx-5"
+        >
+          <HugeiconsIcon
+            icon={Alert02Icon}
+            size={15}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="shrink-0"
+          />
+          <span className="min-w-0 truncate">
+            {activeConversation.handoffReason ??
+              "A Analu sinalizou que esta conversa precisa de atendimento humano."}
+          </span>
         </div>
       ) : null}
 
