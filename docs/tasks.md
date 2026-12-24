@@ -187,12 +187,12 @@ Cada módulo abaixo deve ser desenvolvido em sua própria branch a partir da `ma
 
 ## Fase 5 — Polimento, `README.md` e Entrega (Branch: `docs/fase-5-readme-entrega`)
 
-- [ ] **T5.1 — Escrever `README.md` completo**
+- [x] **T5.1 — Escrever `README.md` completo**
   - **O que fazer:** documentar visão geral, link do protótipo no **Figma**, como rodar e testar, arquitetura (Next.js App Router + `src/contracts/` compartilhados + API fake), justificativa de **SSE** vs. Polling/WebSocket, estratégia dos 2 **Hard Core**, decisões de UI/acessibilidade e o que ficou de fora (banco real/WhatsApp API real) e por quê.
   - **Para que serve:** critério explícito de avaliação da Analu (_"O README deixa claro como rodar e quais decisões foram tomadas?"_).
   - **Commit sugerido:** `docs: write comprehensive readme with architecture, sse rationale and figma link`
 
-- [ ] **T5.2 — Conferência final, checks estáticos e publicação**
+- [x] **T5.2 — Conferência final, checks estáticos e publicação**
   - **O que fazer:** rodar `npm run types`, `npm run lint`, `npm test`, `npm run test:e2e`, `npm run build`; auditar 100% dados fictícios (LGPD); revisar histórico de commits; subir para repositório público no GitHub e compartilhar com `@JulioPeixoto` (e opcionalmente publicar demo na VPS Hostinger).
   - **Validação:** todos os checks verdes e repositório acessível publicamente.
-- [ ] **Fechamento da Fase 5:** revisar `README.md` e fazer merge final da branch `docs/fase-5-readme-entrega` na `main`.
+- [x] **Fechamento da Fase 5:** revisar `README.md` e fazer merge final da branch `docs/fase-5-readme-entrega` na `main`.

@@ -1,0 +1,12 @@
+.git
+.gitignore
+.next
+node_modules
+npm-debug.log*
+playwright-report
+test-results
+.env*.local
+README.md
+docs
+e2e
+Curriculo_Wagner_Mota_Sobrinho.pdf
