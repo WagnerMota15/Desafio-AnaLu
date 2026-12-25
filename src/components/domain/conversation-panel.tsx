@@ -4,7 +4,6 @@ import {
   Alert02Icon,
   ArrowLeft01Icon,
   Cancel01Icon,
-  Message01Icon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
@@ -535,32 +534,23 @@ export function ConversationPanel({
                   ? `${otherTeamUnreadCount} mensagens não lidas em outras conversas da equipe`
                   : undefined
               }
-              className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden ${
+              className={`inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-orange md:hidden ${
                 otherTeamUnreadCount > 0
-                  ? "bg-brand-orange-strong text-white hover:opacity-95"
+                  ? "bg-brand-orange-strong px-2 text-white hover:opacity-95"
                   : "text-brand-dark hover:bg-brand-bg-3"
               }`}
             >
+              <HugeiconsIcon
+                icon={ArrowLeft01Icon}
+                size={otherTeamUnreadCount > 0 ? 16 : 20}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               {otherTeamUnreadCount > 0 ? (
-                <span className="relative inline-flex items-center justify-center">
-                  <HugeiconsIcon
-                    icon={Message01Icon}
-                    size={26}
-                    strokeWidth={1.65}
-                    aria-hidden="true"
-                  />
-                  <span className="absolute inset-0 flex items-center justify-center pb-[1px] font-mono text-[9px] leading-none font-bold tabular-nums">
-                    {otherTeamUnreadCount > 99 ? "99+" : otherTeamUnreadCount}
-                  </span>
+                <span className="font-mono text-[11px] leading-none font-bold tabular-nums">
+                  {otherTeamUnreadCount > 99 ? "99+" : otherTeamUnreadCount}
                 </span>
-              ) : (
-                <HugeiconsIcon
-                  icon={ArrowLeft01Icon}
-                  size={20}
-                  strokeWidth={1.75}
-                  aria-hidden="true"
-                />
-              )}
+              ) : null}
             </button>
           ) : null}
 

@@ -352,7 +352,7 @@ export function ConversationList({
                             aria-label={`${conv.unreadCount} não lidas`}
                             className="inline-flex min-w-5 shrink-0 items-center justify-center rounded-full bg-brand-orange-strong px-1.5 py-0.5 font-mono text-[11px] font-semibold tabular-nums text-white"
                           >
-                            {conv.unreadCount}
+                            {conv.unreadCount > 99 ? "99+" : conv.unreadCount}
                           </span>
                         ) : null}
                       </div>
